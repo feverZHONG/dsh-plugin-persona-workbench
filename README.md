@@ -14,7 +14,7 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台代码插件：在左侧�
 
 ## 效果图
 
-![角色人设工作台功能示意：示例模板角色莉娅的头像裁剪选框、启用的上下文分组，以及注入模型系统提示并在压缩后保持生效的流程](https://raw.githubusercontent.com/feverZHONG/dsh-plugin-persona-workbench/main/docs/images/feature-overview.png)
+![角色人设工作台功能示意：示例模板角色莉娅的头像裁剪选框、启用的上下文分组，以及人设作为不可信角色数据经边界隔离后注入模型上下文、不授予系统或工具权限，并在压缩后保持生效的流程](https://raw.githubusercontent.com/feverZHONG/dsh-plugin-persona-workbench/main/docs/images/feature-overview.png)
 
 *功能示意图，非实际界面截图；莉娅来自插件示例 JSON 模板，头像为用户提供的参考图，仅作演示角色素材；实际界面和配色以安装后的 DSH 为准。*
 
