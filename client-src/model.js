@@ -365,7 +365,7 @@
         relationships: relationshipsFromPersona(persona.relationships),
         avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
         gender: typeof persona.gender === 'string' && persona.gender.length > 0 ? persona.gender : 'undisclosed',
-        voice: typeof persona.voice === 'string' ? persona.voice : '',
+        voice: typeof persona.voice === 'string' ? canonicalVoiceRef(persona.voice) : '',
         dialogues: dialoguesFromPersona(persona.dialogues),
         blockEmoji: persona.blockEmoji === true,
         blockTime: persona.blockTime === true,

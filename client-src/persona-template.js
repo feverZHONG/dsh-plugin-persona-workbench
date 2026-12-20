@@ -42,7 +42,7 @@
       dialogues: [
         { question: 'How are you?', answer: 'I am well, thank you. How are you feeling today?' },
       ],
-      voice: 'stella',
+      voice: 'dsh:stella',
       blockEmoji: false,
       blockTime: false,
       tags: ['example', 'friendly'],
@@ -89,7 +89,7 @@
       dialogues: [
         { question: '你好吗？', answer: '我很好，谢谢你。你今天感觉怎么样？' },
       ],
-      voice: 'stella',
+        voice: 'dsh:stella',
       blockEmoji: false,
       blockTime: false,
       tags: ['示例', '友好'],

@@ -228,65 +228,146 @@
       return useSyncExternalStore(personaNativeSpeechSubscribe, personaNativeSpeechGetSnapshot)
     }
 
-    const personaTtsStore = {
-      snapshot: {
-        status: 'loading',
-        available: false,
-        voices: [],
-        providerName: '',
-        availability: 'unavailable',
-      },
+    const personaVoiceCatalogStore = {
+      snapshot: { status: 'loading', sources: [] },
       listeners: new Set(),
       promise: null,
     }
 
-    function personaTtsSubscribe(listener) {
-      personaTtsStore.listeners.add(listener)
-      return () => { personaTtsStore.listeners.delete(listener) }
+    function personaVoiceCatalogSubscribe(listener) {
+      personaVoiceCatalogStore.listeners.add(listener)
+      return () => { personaVoiceCatalogStore.listeners.delete(listener) }
     }
 
-    function personaTtsGetSnapshot() {
-      return personaTtsStore.snapshot
+    function personaVoiceCatalogGetSnapshot() {
+      return personaVoiceCatalogStore.snapshot
     }
 
-    function personaTtsPublish(snapshot) {
-      personaTtsStore.snapshot = snapshot
-      for (const listener of [...personaTtsStore.listeners]) listener()
+    function personaVoiceCatalogPublish(snapshot) {
+      personaVoiceCatalogStore.snapshot = snapshot
+      for (const listener of [...personaVoiceCatalogStore.listeners]) listener()
     }
 
-    function personaTtsLoad() {
-      if (personaTtsStore.promise !== null) return personaTtsStore.promise
-      personaTtsStore.promise = (async () => {
+    function normalizePersonaVoice(raw, sourceId) {
+      if (typeof raw === 'string' && raw.trim().length > 0) {
+        const id = raw.trim()
+        return { id, ref: voiceRef(sourceId, id) }
+      }
+      if (raw === null || typeof raw !== 'object' || typeof raw.id !== 'string' || raw.id.trim().length === 0) return null
+      const id = raw.id.trim()
+      return {
+        id,
+        ref: voiceRef(sourceId, id),
+        locale: typeof raw.locale === 'string' ? raw.locale : '',
+        gender: typeof raw.gender === 'string' ? raw.gender : '',
+      }
+    }
+
+    function normalizePersonaVoiceSource(raw, fallbackId) {
+      if (raw === null || typeof raw !== 'object') return null
+      const id = typeof raw.id === 'string' && raw.id.trim().length > 0
+        ? raw.id.trim()
+        : fallbackId
+      if (typeof id !== 'string' || id.length === 0) return null
+      const voices = Array.isArray(raw.voices)
+        ? raw.voices.map(voice => normalizePersonaVoice(voice, id)).filter(voice => voice !== null)
+        : []
+      const seen = new Set()
+      const unique = voices.filter(voice => {
+        if (seen.has(voice.id)) return false
+        seen.add(voice.id)
+        return true
+      })
+      return {
+        id,
+        name: typeof raw.name === 'string' && raw.name.trim().length > 0 ? raw.name.trim() : id,
+        availability: raw.availability === 'ready' ? 'ready' : 'unavailable',
+        reason: typeof raw.reason === 'string' ? raw.reason : '',
+        voices: unique,
+      }
+    }
+
+    function normalizePersonaVoiceCatalog(payload) {
+      const received = Array.isArray(payload && payload.sources) ? payload.sources : []
+      const sources = received.map(source => normalizePersonaVoiceSource(source)).filter(source => source !== null)
+      if (!received.some(source => source && source.id === 'dsh')) {
+        const legacy = normalizePersonaVoiceSource({
+          id: 'dsh',
+          name: typeof (payload && payload.providerName) === 'string' ? payload.providerName : '',
+          availability: payload && payload.availability,
+          reason: payload && payload.availability === 'ready' ? '' : 'tts-unavailable',
+          voices: payload && Array.isArray(payload.voices) ? payload.voices : [],
+        }, 'dsh')
+        if (legacy !== null) {
+          const index = sources.findIndex(source => source.id === 'dsh')
+          if (index === -1) sources.unshift(legacy)
+          else sources[index] = legacy
+        }
+      }
+      return { status: 'ready', sources }
+    }
+
+    function personaVoiceCatalogLoad(force = false) {
+      if (personaVoiceCatalogStore.promise !== null) return personaVoiceCatalogStore.promise
+      if (!force && personaVoiceCatalogStore.snapshot.status === 'ready') {
+        return Promise.resolve(personaVoiceCatalogStore.snapshot)
+      }
+      const pending = (async () => {
         try {
           const response = await fetch(`${BASE}/tts`, { headers: { accept: 'application/json' } })
           const payload = await readJson(response)
-          if (!response.ok || payload === null || typeof payload !== 'object') throw new Error('TTS unavailable')
-          const voices = Array.isArray(payload.voices) ? payload.voices.filter(voice => typeof voice === 'string') : []
-          const availability = typeof payload.availability === 'string' ? payload.availability : 'unavailable'
-          personaTtsPublish({
-            status: 'ready',
-            available: availability === 'ready' && voices.length > 0,
-            voices,
-            providerName: typeof payload.providerName === 'string' ? payload.providerName : '',
-            availability,
-          })
+          if (!response.ok || payload === null || typeof payload !== 'object') throw new Error('TTS catalog unavailable')
+          personaVoiceCatalogPublish(normalizePersonaVoiceCatalog(payload))
         } catch {
-          personaTtsPublish({
-            status: 'error',
-            available: false,
-            voices: [],
-            providerName: '',
-            availability: 'unavailable',
-          })
-          personaTtsStore.promise = null
+          if (personaVoiceCatalogStore.snapshot.status !== 'ready') {
+            personaVoiceCatalogPublish({ status: 'error', sources: [] })
+          }
         }
-        return personaTtsStore.snapshot
+        return personaVoiceCatalogStore.snapshot
       })()
-      return personaTtsStore.promise
+      personaVoiceCatalogStore.promise = pending
+      void pending.finally(() => {
+        if (personaVoiceCatalogStore.promise === pending) personaVoiceCatalogStore.promise = null
+      })
+      return pending
     }
 
-    function usePersonaTtsStatus() {
-      const snapshot = useSyncExternalStore(personaTtsSubscribe, personaTtsGetSnapshot)
-      useEffect(() => { void personaTtsLoad() }, [])
+    function personaVoiceLookup(catalog, ref) {
+      const parsed = parseVoiceRef(ref)
+      if (parsed.voice.length === 0) return null
+      const normalizedRef = voiceRef(parsed.source, parsed.voice)
+      const source = catalog.sources.find(item => item.id === parsed.source)
+      const voice = source && source.voices.find(item => item.id === parsed.voice)
+      return {
+        ref: normalizedRef,
+        id: parsed.voice,
+        sourceId: parsed.source,
+        sourceName: source ? source.name : parsed.source,
+        source,
+        voice,
+        available: voice !== undefined && source !== undefined && source.availability === 'ready',
+      }
+    }
+
+    function personaVoiceRefLabel(info, t) {
+      if (info === null) return ''
+      const name = info.sourceId === 'dsh'
+        ? (info.id === 'stella' || info.id === 'tide'
+          ? t(`workbench.voiceName.${info.id}`)
+          : info.id)
+        : info.id.replace(/Neural$/, '').split('-').pop()
+      if (info.voice === undefined) return name
+      const locale = typeof info.voice.locale === 'string' && info.voice.locale.length > 0
+        ? t(`workbench.voiceLocale.${info.voice.locale}`)
+        : ''
+      const gender = info.voice.gender === 'female' || info.voice.gender === 'male'
+        ? t(`workbench.voiceGender.${info.voice.gender}`)
+        : ''
+      return [name, locale, gender].filter(part => part.length > 0).join(' · ')
+    }
+
+    function usePersonaVoiceCatalog() {
+      const snapshot = useSyncExternalStore(personaVoiceCatalogSubscribe, personaVoiceCatalogGetSnapshot)
+      useEffect(() => { void personaVoiceCatalogLoad() }, [])
       return snapshot
     }

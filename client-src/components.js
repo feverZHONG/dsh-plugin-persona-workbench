@@ -277,9 +277,11 @@
       const [notice, setNotice] = useState(null)
       const speech = usePersonaSpeechState()
       const nativeActive = usePersonaNativeSpeechState()
+      const catalog = usePersonaVoiceCatalog()
       const key = `persona-voice-preview:${voice}`
       const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
       const blocked = nativeActive && !active
+      const voiceInfo = catalog.status === 'ready' ? personaVoiceLookup(catalog, voice) : null
 
       useEffect(() => {
         setError(null)
@@ -328,7 +330,11 @@
           type: 'button',
           className: 'pw-btn',
           disabled: busy || blocked || (!active && (disabled || voice.trim().length === 0)),
-          title: blocked ? t('workbench.nativeReadAloudBusy') : undefined,
+          title: blocked
+            ? t('workbench.nativeReadAloudBusy')
+            : voiceInfo !== null && voiceInfo.sourceId === 'edge'
+              ? t('workbench.voicePreviewEdgeTooltip')
+              : t('workbench.voicePreviewTooltip'),
           'aria-pressed': active,
           onClick: () => { void onClick() },
         }, busy
@@ -347,22 +353,40 @@
       const [error, setError] = useState(null)
       const speech = usePersonaSpeechState()
       const nativeActive = usePersonaNativeSpeechState()
-      const tts = usePersonaTtsStatus()
-      const hasVoice = usePersonaWorkbench(state => {
+      const catalog = usePersonaVoiceCatalog()
+      const savedVoice = usePersonaWorkbench(state => {
         const id = state.selections[sessionId]
-        if (typeof id !== 'string') return false
+        if (typeof id !== 'string') return ''
         const persona = state.personas.find(item => item.id === id)
-        return persona !== undefined && typeof persona.voice === 'string' && persona.voice.trim().length > 0
+        return persona !== undefined && typeof persona.voice === 'string' ? persona.voice : ''
       })
       const key = `persona-message:${sessionId}:${messageId}`
       const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
       const blocked = nativeActive && !active
+      const voiceInfo = typeof savedVoice === 'string' && savedVoice.length > 0 && catalog.status === 'ready'
+        ? personaVoiceLookup(catalog, savedVoice)
+        : null
+      const voiceAvailable = voiceInfo !== null && voiceInfo.available === true
+      const unavailable = !active && savedVoice.length > 0 && catalog.status !== 'loading' && !voiceAvailable
+      const unavailableCode = catalog.status === 'error'
+        ? 'tts-catalog-unavailable'
+        : voiceInfo === null || voiceInfo.source === undefined || voiceInfo.voice === undefined
+          ? 'tts-voice-unavailable'
+          : voiceInfo.sourceId === 'edge'
+            ? 'tts-edge-unavailable'
+            : 'tts-unavailable'
+      const unavailableMessage = t(`error.${unavailableCode}`)
 
       useEffect(() => {
-        if (active && (!tts.available || !hasVoice)) personaSpeechStop()
-      }, [tts.available, hasVoice, active])
+        if (active && !voiceAvailable) personaSpeechStop()
+      }, [voiceAvailable, active])
 
-      if (!tts.available || !hasVoice) return null
+      useEffect(() => {
+        if (nativeActive) return
+        setError(current => current !== null && current.code === 'read-aloud-busy' ? null : current)
+      }, [nativeActive])
+
+      if (catalog.status === 'loading' || typeof savedVoice !== 'string' || savedVoice.length === 0) return null
 
       const label = busy
         ? t('workbench.readAloudLoading')
@@ -374,7 +398,15 @@
           personaSpeechStop()
           return
         }
-        if (busy || blocked) return
+        if (busy) return
+        if (blocked) {
+          setError(errorWithCode('read-aloud-busy'))
+          return
+        }
+        if (!voiceAvailable) {
+          setError(errorWithCode(catalog.status === 'error' ? 'tts-catalog-unavailable' : unavailableCode))
+          return
+        }
         if (personaNativeSpeechActive()) {
           setError(errorWithCode('read-aloud-busy'))
           return
@@ -405,10 +437,21 @@
       },
         h('button', {
           type: 'button',
-          title: blocked ? t('workbench.nativeReadAloudBusy') : t('workbench.readAloudTooltip'),
-          'aria-label': blocked ? t('workbench.nativeReadAloudBusy') : label,
+          title: blocked
+            ? t('workbench.nativeReadAloudBusy')
+            : unavailable
+              ? unavailableMessage
+              : voiceInfo !== null && voiceInfo.sourceId === 'edge'
+                ? t('workbench.readAloudEdgeTooltip')
+                : t('workbench.readAloudTooltip'),
+          'aria-label': blocked
+            ? t('workbench.nativeReadAloudBusy')
+            : unavailable
+              ? unavailableMessage
+              : label,
           'aria-pressed': active,
-          disabled: busy || blocked,
+          'aria-disabled': busy || blocked || unavailable ? true : undefined,
+          disabled: busy,
           onClick: () => { void onClick() },
           style: {
             display: 'inline-flex',
@@ -421,8 +464,8 @@
             borderRadius: '6px',
             background: 'transparent',
             color: active ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-label-secondary)',
-            cursor: busy ? 'wait' : blocked ? 'not-allowed' : 'pointer',
-            opacity: busy || blocked ? 0.5 : 1,
+            cursor: busy ? 'wait' : blocked || unavailable ? 'not-allowed' : 'pointer',
+            opacity: busy || blocked || unavailable ? 0.5 : 1,
           },
         }, active
           ? h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': true },

@@ -16,7 +16,7 @@
       const [previewError, setPreviewError] = useState(null)
       const [query, setQuery] = useState('')
       const [favoritesOnly, setFavoritesOnly] = useState(false)
-      const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerName: '', voices: [], availability: 'unavailable' })
+      const voiceCatalog = usePersonaVoiceCatalog()
       const [importPreview, setImportPreview] = useState(null)
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
@@ -208,30 +208,6 @@
         setAvatarSource(null)
         closeAvatarSource(source)
       }, [selectedId, creating])
-
-      useEffect(() => {
-        let cancelled = false
-        const loadVoices = async () => {
-          try {
-            const response = await fetch(`${BASE}/tts`, { headers: { accept: 'application/json' } })
-            const payload = await readJson(response)
-            if (!response.ok || payload === null || typeof payload !== 'object') throw new Error('TTS catalog unavailable')
-            if (cancelled) return
-            setVoiceCatalog({
-              status: 'ready',
-              providerName: typeof payload.providerName === 'string' ? payload.providerName : '',
-              voices: Array.isArray(payload.voices) ? payload.voices.filter(voice => typeof voice === 'string') : [],
-              availability: typeof payload.availability === 'string' ? payload.availability : 'unavailable',
-            })
-          } catch {
-            if (!cancelled) {
-              setVoiceCatalog({ status: 'error', providerName: '', voices: [], availability: 'unavailable' })
-            }
-          }
-        }
-        void loadVoices()
-        return () => { cancelled = true }
-      }, [])
 
       const usage = useMemo(() => {
         const counts = new Map()

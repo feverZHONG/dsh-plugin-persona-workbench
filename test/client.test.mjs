@@ -6,6 +6,7 @@ import {
   AVATAR_MAX_DIMENSION,
   CHARACTER_CARD_METADATA_MAX_BYTES,
 } from '../shared/contract.js'
+import { EDGE_VOICES, canonicalVoiceRef, parseVoiceRef } from '../shared/voices.js'
 
 let loaded
 globalThis.window = {
@@ -65,6 +66,12 @@ const {
   personaSpeechFinishRequest,
   personaSpeechStop,
   personaSpeechClose,
+  normalizePersonaVoiceCatalog,
+  personaVoiceLookup,
+  personaVoiceRefLabel,
+  personaVoiceCatalogLoad,
+  personaVoiceCatalogGetSnapshot,
+  personaVoiceCatalogStore,
   historyDraftFromEntry,
   historyDiff,
   personaOptionLabel,
@@ -77,6 +84,7 @@ const {
   readAvatarDimensions,
   loadAvatarSource,
   normalizePayload,
+  draftFromPersona,
   draftFromImportPreview,
   createWorkbenchStore,
   emptyAiProgress,
@@ -128,7 +136,7 @@ assert.ok(template.draft.dislikes.length > 0)
 assert.ok(template.draft.background.length > 0)
 assert.ok(template.draft.speechStyle.length > 0)
 assert.ok(template.draft.catchphrases.length > 0)
-assert.equal(template.draft.voice, 'stella')
+assert.equal(template.draft.voice, 'dsh:stella')
 assert.equal(template.draft.emotionFeedback.happy.mild, 'Smiles and shares the moment.')
 assert.equal(template.draft.emotionFeedback.happy.strong, 'Gets noticeably excited.')
 assert.equal(template.draft.emotionFeedback.happy.extreme, 'Talks about it for hours.')
@@ -194,7 +202,7 @@ assert.equal(zhTemplate.draft.name, '莉娅')
 assert.equal(zhTemplate.draft.origin, '星海档案')
 assert.equal(zhTemplate.draft.gender, 'female')
 assert.equal(zhTemplate.draft.relationship, 'friend')
-assert.equal(zhTemplate.draft.voice, 'stella')
+assert.equal(zhTemplate.draft.voice, 'dsh:stella')
 assert.equal(zhTemplate.draft.tagsText, '示例, 友好')
 assert.equal(zhTemplate.draft.emotionFeedback.happy.mild, '微笑回应')
 assert.equal(zhTemplate.draft.emotionFeedback.note, '情绪强烈时，她通常先变安静或更严谨。')
@@ -522,7 +530,7 @@ assert.equal(exportedCard.data.first_mes, '')
 assert.equal(exportedCard.data.mes_example.startsWith('<START>\n{{user}}:'), true)
 assert.deepEqual(exportedCard.data.tags, ['example', 'friendly'])
 assert.equal(exportedCard.data.extensions['dsh-persona-workbench'].persona.prompt, template.draft.prompt)
-assert.equal(exportedCard.data.extensions['dsh-persona-workbench'].version, 3)
+assert.equal(exportedCard.data.extensions['dsh-persona-workbench'].version, 4)
 assert.equal(exportedCard.data.extensions['dsh-persona-workbench'].persona.origin, 'Example Work')
 assert.deepEqual(
   exportedCard.data.extensions['dsh-persona-workbench'].persona.contextGroups,
@@ -761,7 +769,7 @@ assert.equal(aliases.draft.name, '莉娅')
 assert.equal(aliases.draft.origin, '星海档案')
 assert.equal(aliases.draft.userAddress, '你')
 assert.equal(aliases.draft.relationship, 'lover')
-assert.equal(aliases.draft.voice, 'stella')
+assert.equal(aliases.draft.voice, 'dsh:stella')
 assert.equal(aliases.draft.species, '星海灵族')
 assert.equal(aliases.draft.title, '记录官')
 assert.equal(aliases.draft.aliases, '小莉、阿娅')
@@ -959,7 +967,7 @@ assert.equal(markdown.draft.name, '莉娅')
 assert.equal(markdown.draft.origin, '星海档案')
 assert.equal(markdown.draft.prompt, '温柔、认真，喜欢把复杂的事讲清楚。')
 assert.equal(markdown.draft.relationship, 'friend')
-assert.equal(markdown.draft.voice, 'stella')
+assert.equal(markdown.draft.voice, 'dsh:stella')
 assert.equal(markdown.draft.species, '星海灵族')
 assert.equal(markdown.draft.title, '记录官')
 assert.equal(markdown.draft.aliases, '小莉，阿娅')
@@ -1060,7 +1068,7 @@ const englishLabels = parseProfileJson(JSON.stringify({
 }))
 assert.equal(englishLabels.draft.prompt, 'Persona prompt.')
 assert.equal(englishLabels.draft.background, 'Background text.')
-assert.equal(englishLabels.draft.voice, 'stella')
+assert.equal(englishLabels.draft.voice, 'dsh:stella')
 assert.equal(englishLabels.draft.species, 'Human')
 assert.equal(englishLabels.draft.title, 'Keeper')
 assert.equal(englishLabels.draft.aliases, 'Little Lia')
@@ -1223,7 +1231,7 @@ const restoredHistoryDraft = historyDraftFromEntry(historyEntry, currentHistoryD
 assert.equal(restoredHistoryDraft.name, template.draft.name)
 assert.equal(restoredHistoryDraft.origin, 'Old Work')
 assert.equal(restoredHistoryDraft.prompt, 'Old prompt.')
-assert.equal(restoredHistoryDraft.voice, 'stella')
+assert.equal(restoredHistoryDraft.voice, 'dsh:stella')
 assert.equal(restoredHistoryDraft.tagsText, 'old')
 assert.equal(restoredHistoryDraft.contextGroups.appearance, true)
 assert.equal(restoredHistoryDraft.avatar, currentHistoryDraft.avatar)
@@ -1236,8 +1244,8 @@ assert.deepEqual(historyRowsByField.get('prompt'), {
   before: 'Old prompt.',
   after: 'New prompt.',
 })
-assert.equal(historyRowsByField.get('voice').before, 'stella')
-assert.equal(historyRowsByField.get('voice').after, 'tide')
+assert.equal(historyRowsByField.get('voice').before, 'workbench.voiceName.stella')
+assert.equal(historyRowsByField.get('voice').after, 'workbench.voiceName.tide')
 assert.deepEqual(historyRowsByField.get('origin'), {
   field: 'origin',
   label: 'workbench.originLabel',
@@ -1326,6 +1334,91 @@ try {
   )
 } finally {
   globalThis.fetch = originalSpeechFetch
+}
+
+// Voice references are source-qualified; old bare DSH ids stay readable.
+assert.deepEqual(parseVoiceRef('stella'), { source: 'dsh', voice: 'stella' })
+assert.deepEqual(parseVoiceRef('dsh:tide'), { source: 'dsh', voice: 'tide' })
+assert.deepEqual(parseVoiceRef('edge:zh-CN-XiaoxiaoNeural'), { source: 'edge', voice: 'zh-CN-XiaoxiaoNeural' })
+assert.deepEqual(parseVoiceRef('  '), { source: '', voice: '' })
+assert.equal(canonicalVoiceRef('stella'), 'dsh:stella')
+assert.equal(canonicalVoiceRef('edge:zh-CN-XiaoxiaoNeural'), 'edge:zh-CN-XiaoxiaoNeural')
+assert.equal(draftFromPersona({ ...template.draft, voice: 'tide' }).voice, 'dsh:tide')
+
+const catalogPayload = {
+  providerName: 'DeepSeek',
+  voices: ['stella', 'tide'],
+  availability: 'ready',
+  sources: [
+    {
+      id: 'dsh',
+      name: 'DeepSeek',
+      availability: 'ready',
+      voices: [
+        { id: 'stella', ref: 'dsh:stella', locale: 'zh-CN', gender: 'female' },
+        { id: 'tide', ref: 'dsh:tide', locale: 'zh-CN', gender: 'male' },
+      ],
+    },
+    {
+      id: 'edge',
+      name: 'Microsoft Edge',
+      availability: 'unavailable',
+      reason: 'edge-tts-unavailable',
+      voices: EDGE_VOICES.map(voice => ({ ...voice, ref: `edge:${voice.id}` })),
+    },
+  ],
+}
+const catalog = normalizePersonaVoiceCatalog(catalogPayload)
+assert.equal(catalog.status, 'ready')
+assert.deepEqual(catalog.sources.map(source => source.id), ['dsh', 'edge'])
+assert.equal(catalog.sources[0].voices[0].ref, 'dsh:stella')
+assert.equal(catalog.sources[1].voices.length, EDGE_VOICES.length)
+const stellaLookup = personaVoiceLookup(catalog, 'dsh:stella')
+assert.equal(stellaLookup.available, true)
+assert.equal(stellaLookup.sourceName, 'DeepSeek')
+assert.equal(personaVoiceRefLabel(stellaLookup, key => key), 'workbench.voiceName.stella · workbench.voiceLocale.zh-CN · workbench.voiceGender.female')
+const edgeLookup = personaVoiceLookup(catalog, 'edge:zh-CN-XiaoxiaoNeural')
+assert.equal(edgeLookup.available, false)
+assert.equal(edgeLookup.sourceId, 'edge')
+assert.equal(personaVoiceRefLabel(edgeLookup, key => key), 'Xiaoxiao · workbench.voiceLocale.zh-CN · workbench.voiceGender.female')
+assert.equal(personaVoiceLookup(catalog, 'edge:not-a-voice').voice, undefined)
+assert.equal(personaVoiceLookup(catalog, 'edge:not-a-voice').available, false)
+assert.equal(personaVoiceLookup(catalog, ''), null)
+const legacyCatalog = normalizePersonaVoiceCatalog({ providerName: 'Old TTS', voices: ['legacy'], availability: 'ready' })
+assert.deepEqual(legacyCatalog.sources.map(source => source.id), ['dsh'])
+assert.equal(legacyCatalog.sources[0].voices[0].ref, 'dsh:legacy')
+assert.equal(clientSource.includes("'aria-disabled': busy || blocked || unavailable"), true)
+
+const originalCatalogFetch = globalThis.fetch
+let catalogFetchCount = 0
+let catalogReply = catalogPayload
+personaVoiceCatalogStore.snapshot = { status: 'loading', sources: [] }
+personaVoiceCatalogStore.promise = null
+globalThis.fetch = async () => {
+  catalogFetchCount += 1
+  return { ok: true, status: 200, async json() { return catalogReply } }
+}
+try {
+  await Promise.all([personaVoiceCatalogLoad(), personaVoiceCatalogLoad()])
+  assert.equal(catalogFetchCount, 1, 'concurrent catalog readers share one request')
+  assert.equal(personaVoiceCatalogGetSnapshot().status, 'ready')
+  assert.equal(personaVoiceCatalogGetSnapshot().sources[1].availability, 'unavailable')
+  await new Promise(resolve => setImmediate(resolve))
+  await personaVoiceCatalogLoad()
+  assert.equal(catalogFetchCount, 1, 'an already loaded catalog is not fetched on every reader mount')
+  catalogReply = { ...catalogPayload, sources: catalogPayload.sources.map(source => source.id === 'edge' ? { ...source, availability: 'ready' } : source) }
+  await personaVoiceCatalogLoad(true)
+  assert.equal(catalogFetchCount, 2, 'focus or retry can refresh a ready catalog')
+  assert.equal(personaVoiceCatalogGetSnapshot().sources[1].availability, 'ready')
+  await new Promise(resolve => setImmediate(resolve))
+  globalThis.fetch = async () => { catalogFetchCount += 1; throw new Error('temporary local failure') }
+  await personaVoiceCatalogLoad(true)
+  assert.equal(personaVoiceCatalogGetSnapshot().status, 'ready', 'a failed refresh keeps the last good catalog')
+  assert.equal(personaVoiceCatalogGetSnapshot().sources.length, 2)
+} finally {
+  globalThis.fetch = originalCatalogFetch
+  personaVoiceCatalogStore.snapshot = { status: 'loading', sources: [] }
+  personaVoiceCatalogStore.promise = null
 }
 
 // Persona playback observes DSH's built-in speech controls and yields while they are active.

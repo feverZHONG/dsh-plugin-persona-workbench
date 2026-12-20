@@ -386,6 +386,7 @@
         draft: {
           ...EMPTY_DRAFT,
           ...partial,
+          voice: canonicalVoiceRef(typeof partial.voice === 'string' ? partial.voice : ''),
           birthday: partial.birthday ? { ...partial.birthday } : { year: '', month: '', day: '' },
           dialogues: Array.isArray(partial.dialogues) ? partial.dialogues.map(item => ({ ...item })) : [],
           contextGroups: normalizeContextGroups(partial.contextGroups),

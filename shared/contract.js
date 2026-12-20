@@ -47,7 +47,7 @@ export const LIMITS = {
 }
 
 export const EXPORT_FORMAT = 'dsh-persona-workbench'
-export const EXPORT_VERSION = 11
+export const EXPORT_VERSION = 12
 export const IMPORT_FORMAT = EXPORT_FORMAT
 export const IMPORT_VERSION = EXPORT_VERSION
 export const MAX_IMPORT_BYTES = 64 * 1024 * 1024

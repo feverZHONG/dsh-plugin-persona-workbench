@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
 import { apply } from '../index.js'
 import { assistantSpeechText } from '../lib/read-aloud.js'
 import { createAiProgressWriter } from '../lib/ai-stream.js'
+import { synthesizeEdgeSpeech, ttsCatalog } from '../lib/tts.js'
 import {
   AVATAR_DATA_MAX,
   AVATAR_DATA_PREFIX,
@@ -10,6 +12,7 @@ import {
   TTS_READ_MAX_CHARACTERS,
   TTS_AUDIO_MAX_BYTES,
 } from '../shared/contract.js'
+import { EDGE_VOICES, TTS_EDGE_AUDIO_MAX_BYTES } from '../shared/voices.js'
 
 const STATE = '/persona-workbench/state'
 const SAVE = '/persona-workbench/personas/save'
@@ -51,6 +54,7 @@ async function createRuntime(storageValue, options = {}) {
       if (name === 'agentDefaultModel') return options.agentDefaultModel
       if (name === 'sessions') return options.sessions
       if (name === 'sessionPersistence') return options.sessionPersistence
+      if (name === 'subprocess') return options.subprocess
       return undefined
     },
   }
@@ -649,7 +653,7 @@ assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false
 // Wrong envelope version is refused.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 12,
+  version: 13,
   personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
 })
 assert.equal(result.status, 400)
@@ -1932,6 +1936,61 @@ function makeSpeechService(options = {}) {
   return { service, provider, resolved }
 }
 
+function makeSubprocessDouble(options = {}) {
+  const spawns = []
+  let terminated = 0
+  const service = {
+    async resolveExecutable(command) {
+      if (options.missing === true) throw new Error('executable not found')
+      return options.executable ?? `C:\\tools\\${command}.exe`
+    },
+    spawn(spec) {
+      spawns.push(spec)
+      const stdout = new PassThrough()
+      const stderr = new PassThrough()
+      let settled = false
+      let resolveDone
+      const done = new Promise(resolve => { resolveDone = resolve })
+      const finish = (outcome) => {
+        if (settled) return
+        settled = true
+        resolveDone(outcome)
+      }
+      const terminate = () => {
+        terminated += 1
+        stdout.end()
+        stderr.end()
+        finish({ exitCode: null, signal: 'SIGTERM' })
+      }
+      if (spec.signal) {
+        if (spec.signal.aborted) queueMicrotask(terminate)
+        else spec.signal.addEventListener('abort', terminate, { once: true })
+      }
+      queueMicrotask(() => {
+        if (options.hang === true) {
+          stdout.write(Buffer.from('ID3'))
+          return
+        }
+        for (const chunk of options.chunks ?? ['ID3edge-audio']) stdout.write(chunk)
+        stdout.end()
+        stderr.end()
+        finish({ exitCode: options.exitCode ?? 0, signal: options.signal ?? null })
+      })
+      return {
+        stdin: undefined,
+        stdout,
+        stderr,
+        control: undefined,
+        collected: {},
+        done,
+        terminate,
+        waitForExit: async () => true,
+      }
+    },
+  }
+  return { service, spawns, get terminated() { return terminated } }
+}
+
 const previewSpeech = makeSpeechService({ maxCharacters: 10 })
 const previewRuntime = await createRuntime(undefined, { textToSpeech: previewSpeech.service })
 const ttsPreviewRoute = previewRuntime.routes.get(TTS_PREVIEW)
@@ -1951,16 +2010,15 @@ assert.equal(previewWav.readUInt32LE(4), previewWav.length - 8)
 assert.ok(previewSpeech.resolved.length > 1)
 assert.ok(previewSpeech.resolved.every(call => call.voice === 'stella' && call.text.length <= 10))
 
-const fallbackSpeech = makeSpeechService()
-const fallbackPreviewRuntime = await createRuntime(undefined, { textToSpeech: fallbackSpeech.service })
-result = await request(fallbackPreviewRuntime.routes.get(TTS_PREVIEW), 'POST', {
+const invalidVoiceSpeech = makeSpeechService()
+const invalidVoicePreviewRuntime = await createRuntime(undefined, { textToSpeech: invalidVoiceSpeech.service })
+result = await request(invalidVoicePreviewRuntime.routes.get(TTS_PREVIEW), 'POST', {
   voice: 'not-offered',
   text: 'Hello.',
 })
-assert.equal(result.status, 200)
-assert.equal(result.body.voice, 'stella')
-assert.equal(result.body.fallback, true)
-assert.equal(fallbackSpeech.resolved[0].voice, 'stella')
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'tts-voice-unavailable')
+assert.equal(invalidVoiceSpeech.resolved.length, 0)
 
 result = await request(ttsPreviewRoute, 'POST', { voice: 'stella', text: '   ' })
 assert.equal(result.status, 400)
@@ -2001,6 +2059,111 @@ result = await request(
 assert.equal(result.status, 413)
 assert.equal(result.body.code, 'tts-output-too-large')
 assert.equal(TTS_AUDIO_MAX_BYTES, 32 * 1024 * 1024)
+
+// Edge voices route through the optional subprocess service and return MP3.
+const edgeOk = makeSubprocessDouble({ chunks: ['ID3first-', 'rest'] })
+const edgeSpeechContext = {
+  get(name) { return name === 'subprocess' ? edgeOk.service : undefined },
+}
+result = await synthesizeEdgeSpeech(edgeSpeechContext, '你好，世界。', 'zh-CN-XiaoxiaoNeural', new AbortController().signal)
+assert.equal(result.mimeType, 'audio/mpeg')
+assert.equal(result.source, 'edge')
+assert.equal(result.voice, 'zh-CN-XiaoxiaoNeural')
+assert.equal(result.voiceRef, 'edge:zh-CN-XiaoxiaoNeural')
+assert.equal(result.fallback, false)
+assert.equal(Buffer.from(result.audio, 'base64').toString(), 'ID3first-rest')
+assert.equal(edgeOk.spawns.length, 1)
+assert.equal(edgeOk.spawns[0].argv[0], 'C:\\tools\\edge-tts.exe')
+assert.equal(edgeOk.spawns[0].argv.includes('--text'), true)
+assert.equal(edgeOk.spawns[0].argv[edgeOk.spawns[0].argv.indexOf('--text') + 1], '你好，世界。')
+assert.equal(edgeOk.spawns[0].argv[edgeOk.spawns[0].argv.indexOf('--voice') + 1], 'zh-CN-XiaoxiaoNeural')
+assert.equal(edgeOk.spawns[0].argv.includes('--no-progress'), true)
+assert.equal('shell' in edgeOk.spawns[0], false)
+
+const missingEdge = makeSubprocessDouble({ missing: true })
+await assert.rejects(
+  synthesizeEdgeSpeech({ get: () => missingEdge.service }, 'Hello', 'en-US-AriaNeural', new AbortController().signal),
+  error => error.status === 503 && error.code === 'tts-edge-unavailable',
+)
+assert.equal(missingEdge.spawns.length, 0)
+const unknownEdge = makeSubprocessDouble()
+await assert.rejects(
+  synthesizeEdgeSpeech({ get: () => unknownEdge.service }, 'Hello', 'not-a-reviewed-voice', new AbortController().signal),
+  error => error.status === 400 && error.code === 'tts-voice-unavailable',
+)
+assert.equal(unknownEdge.spawns.length, 0)
+await assert.rejects(
+  synthesizeEdgeSpeech({ get: () => makeSubprocessDouble({ exitCode: 1 }).service }, 'Hello', 'en-US-AriaNeural', new AbortController().signal),
+  error => error.status === 502 && error.code === 'tts-edge-failed',
+)
+await assert.rejects(
+  synthesizeEdgeSpeech({ get: () => makeSubprocessDouble({ chunks: [] }).service }, 'Hello', 'en-US-AriaNeural', new AbortController().signal),
+  error => error.status === 502 && error.code === 'tts-edge-failed',
+)
+const oversizedEdge = makeSubprocessDouble({ chunks: Array.from({ length: 8 }, () => Buffer.alloc(256, 1)) })
+await assert.rejects(
+  synthesizeEdgeSpeech({ get: () => oversizedEdge.service }, 'Hello', 'en-US-AriaNeural', new AbortController().signal, { maxBytes: 1024 }),
+  error => error.status === 413 && error.code === 'tts-output-too-large',
+)
+assert.ok(oversizedEdge.terminated >= 1)
+const idleEdge = makeSubprocessDouble({ hang: true })
+await assert.rejects(
+  synthesizeEdgeSpeech({ get: () => idleEdge.service }, 'Hello', 'en-US-AriaNeural', new AbortController().signal, {
+    idleTimeoutMs: 25,
+    totalTimeoutMs: 500,
+  }),
+  error => error.status === 504 && error.code === 'tts-edge-timeout',
+)
+assert.ok(idleEdge.terminated >= 1)
+const cancelEdge = makeSubprocessDouble({ hang: true })
+const cancelEdgeController = new AbortController()
+const pendingEdge = synthesizeEdgeSpeech({ get: () => cancelEdge.service }, 'Hello', 'en-US-AriaNeural', cancelEdgeController.signal, {
+  idleTimeoutMs: 1_000,
+  totalTimeoutMs: 2_000,
+})
+await new Promise(resolve => setTimeout(resolve, 15))
+cancelEdgeController.abort()
+await assert.rejects(pendingEdge, error => error.status === 499 && error.code === 'tts-cancelled')
+assert.ok(cancelEdge.terminated >= 1)
+assert.equal(TTS_EDGE_AUDIO_MAX_BYTES, 8 * 1024 * 1024)
+
+const dshForEdgeCatalog = makeSpeechService({ voice: 'stella' })
+const edgeCatalogDouble = makeSubprocessDouble()
+const combinedCatalog = await ttsCatalog({
+  get(name) {
+    if (name === 'textToSpeech') return dshForEdgeCatalog.service
+    if (name === 'subprocess') return edgeCatalogDouble.service
+    return undefined
+  },
+})
+assert.equal(combinedCatalog.providerName, 'Test TTS')
+assert.equal(combinedCatalog.availability, 'ready')
+assert.deepEqual(combinedCatalog.sources.map(source => source.id), ['dsh', 'edge'])
+assert.equal(combinedCatalog.sources[0].availability, 'ready')
+assert.deepEqual(combinedCatalog.sources[0].voices.map(voice => voice.ref), ['dsh:stella', 'dsh:tide'])
+assert.equal(combinedCatalog.sources[1].availability, 'ready')
+assert.equal(combinedCatalog.sources[1].voices.length, EDGE_VOICES.length)
+assert.equal(combinedCatalog.sources[1].voices.some(voice => voice.ref === 'edge:zh-CN-XiaoxiaoNeural'), true)
+const missingEdgeCatalog = await ttsCatalog({ get: name => name === 'subprocess' ? missingEdge.service : undefined })
+assert.equal(missingEdgeCatalog.sources.find(source => source.id === 'edge').availability, 'unavailable')
+assert.equal(missingEdgeCatalog.sources.find(source => source.id === 'edge').voices.length, EDGE_VOICES.length)
+
+const edgePreviewRuntime = await createRuntime(undefined, {
+  textToSpeech: makeSpeechService().service,
+  subprocess: makeSubprocessDouble({ chunks: ['ID3route-audio'] }).service,
+})
+result = await request(edgePreviewRuntime.routes.get(TTS), 'GET')
+assert.equal(result.status, 200)
+assert.equal(result.body.sources.find(source => source.id === 'edge').availability, 'ready')
+result = await request(edgePreviewRuntime.routes.get(TTS_PREVIEW), 'POST', {
+  voice: 'edge:zh-CN-XiaoxiaoNeural',
+  text: '你好。',
+})
+assert.equal(result.status, 200)
+assert.equal(result.body.source, 'edge')
+assert.equal(result.body.mimeType, 'audio/mpeg')
+assert.equal(result.body.voiceRef, 'edge:zh-CN-XiaoxiaoNeural')
+assert.equal(Buffer.from(result.body.audio, 'base64').toString(), 'ID3route-audio')
 
 const storedAssistantEvents = [{
   seq: 0,
@@ -2077,10 +2240,44 @@ result = await request(readRoute, 'POST', {
   sessionId: 'speech-fallback-session',
   messageId: 'speech-message',
 })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'tts-voice-unavailable')
+
+// A persona selected for Edge does not require a ready DSH TTS provider.
+const edgeReadDouble = makeSubprocessDouble({ chunks: ['ID3edge-reply'] })
+const edgeReadRuntime = await createRuntime(undefined, {
+  textToSpeech: makeSpeechService({ availability: 'sign-in-required' }).service,
+  sessionPersistence,
+  subprocess: edgeReadDouble.service,
+})
+result = await request(edgeReadRuntime.routes.get(SAVE), 'POST', {
+  name: 'Edge Speech Persona',
+  userAddress: 'you',
+  prompt: 'Prompt.',
+  voice: 'edge:zh-CN-YunxiNeural',
+})
 assert.equal(result.status, 200)
-assert.equal(result.body.voice, 'stella')
-assert.equal(result.body.fallback, true)
-assert.equal(readSpeech.resolved[readSpeech.resolved.length - 1].voice, 'stella')
+const edgeSpeechPersona = result.body.personas.find(persona => persona.name === 'Edge Speech Persona')
+assert.equal(edgeSpeechPersona.voice, 'edge:zh-CN-YunxiNeural')
+result = await request(edgeReadRuntime.routes.get(SELECT), 'POST', {
+  sessionId: 'edge-speech-session',
+  personaId: edgeSpeechPersona.id,
+})
+assert.equal(result.status, 200)
+result = await request(edgeReadRuntime.routes.get(TTS_READ), 'POST', {
+  sessionId: 'edge-speech-session',
+  messageId: 'speech-message',
+})
+assert.equal(result.status, 200)
+assert.equal(result.body.source, 'edge')
+assert.equal(result.body.mimeType, 'audio/mpeg')
+assert.equal(result.body.voice, 'zh-CN-YunxiNeural')
+assert.equal(Buffer.from(result.body.audio, 'base64').toString(), 'ID3edge-reply')
+assert.equal(edgeReadDouble.spawns.length, 1)
+const edgeCatalogWhileDshBlocked = await request(edgeReadRuntime.routes.get(TTS), 'GET')
+assert.equal(edgeCatalogWhileDshBlocked.status, 200)
+assert.equal(edgeCatalogWhileDshBlocked.body.sources.find(source => source.id === 'dsh').availability, 'sign-in-required')
+assert.equal(edgeCatalogWhileDshBlocked.body.sources.find(source => source.id === 'edge').availability, 'ready')
 
 // Read-aloud caps the total cleaned reply. Oversized replies never reach TTS,
 // while a reply exactly at the limit remains usable.

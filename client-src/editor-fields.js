@@ -429,17 +429,24 @@
           idPrefix: 'pw-emotion',
         })))
 
-      const voiceOptions = [...voiceCatalog.voices]
-      if (draft.voice.length > 0 && !voiceOptions.includes(draft.voice)) voiceOptions.push(draft.voice)
+      const selectedVoice = voiceCatalog.status === 'ready' ? personaVoiceLookup(voiceCatalog, draft.voice) : null
+      const savedVoiceMissing = selectedVoice !== null && selectedVoice.voice === undefined
+      const voiceOptionCount = voiceCatalog.status === 'ready'
+        ? voiceCatalog.sources.reduce((count, source) => count + source.voices.length, 0)
+        : 0
       const voiceHint = voiceCatalog.status === 'error'
         ? t('workbench.voiceLoadError')
-        : voiceCatalog.status === 'ready' && voiceOptions.length === 0
+        : voiceCatalog.status === 'ready' && voiceOptionCount === 0
           ? t('workbench.voiceUnavailable')
-          : t('workbench.voiceHint')
+          : savedVoiceMissing
+            ? t('workbench.voiceSavedUnavailable')
+            : selectedVoice !== null && selectedVoice.source !== undefined && !selectedVoice.available
+              ? t('workbench.voiceSelectedUnavailable')
+              : t('workbench.voiceHint')
       const voicePreviewDisabled = locked
         || voiceCatalog.status !== 'ready'
-        || voiceCatalog.availability !== 'ready'
-        || voiceCatalog.voices.length === 0
+        || selectedVoice === null
+        || !selectedVoice.available
       dialogueFields.push(h('div', { key: 'voice', className: 'pw-field' },
         h('label', { htmlFor: 'pw-voice' },
           h('span', null, t('workbench.voiceLabel'))),
@@ -447,7 +454,7 @@
           h('select', {
             id: 'pw-voice',
             className: 'pw-input',
-            disabled: locked || voiceOptions.length === 0,
+            disabled: locked || voiceOptionCount === 0,
             value: draft.voice,
             onChange: (event) => {
               clearFieldMessages()
@@ -455,11 +462,30 @@
             },
           },
           h('option', { value: '' }, t('workbench.voiceUnset')),
-          voiceOptions.map(voice => h('option', { key: voice, value: voice }, voice))),
+          voiceCatalog.sources.map(source => h('optgroup', {
+            key: source.id,
+            label: source.availability === 'ready'
+              ? source.name
+              : t('workbench.voiceSourceUnavailable', { source: source.name }),
+          },
+          source.voices.map(voice => h('option', {
+            key: voice.ref,
+            value: voice.ref,
+            disabled: source.availability !== 'ready',
+          }, personaVoiceRefLabel({
+            ref: voice.ref,
+            id: voice.id,
+            sourceId: source.id,
+            sourceName: source.name,
+            source,
+            voice,
+            available: source.availability === 'ready',
+          }, t))))),
+          savedVoiceMissing ? h('option', { value: draft.voice }, t('workbench.voiceSavedValue', { voice: draft.voice })) : null),
           h(VoicePreviewButton, { voice: draft.voice, disabled: voicePreviewDisabled, t })),
         h('p', { className: 'pw-hint' }, voiceHint),
-        voiceCatalog.status === 'ready' && voiceCatalog.providerName.length > 0
-          ? h('p', { className: 'pw-hint' }, t('workbench.voiceProvider', { provider: voiceCatalog.providerName }))
+        voiceCatalog.status === 'ready' && voiceCatalog.sources.some(source => source.id === 'edge')
+          ? h('p', { className: 'pw-hint' }, t('workbench.voiceEdgeNotice'))
           : null))
 
       guardFields.push(h('div', { key: 'blockEmoji', className: 'pw-field' },

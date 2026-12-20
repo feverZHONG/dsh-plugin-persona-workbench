@@ -9,6 +9,7 @@ const OUTPUT = path.join(ROOT, 'client.js')
 const SECTIONS = [
   'header.js',
   '@contract',
+  '@voices',
   'constants.js',
   'model.js',
   'persona-template.js',
@@ -40,6 +41,12 @@ export function renderClient() {
   const sections = SECTIONS.map(name => {
     if (name === '@contract') {
       return fs.readFileSync(CONTRACT, 'utf8')
+        .replace(/\r\n/g, '\n')
+        .replace(/^export\s+/gm, '')
+        .trimEnd()
+    }
+    if (name === '@voices') {
+      return fs.readFileSync(path.join(ROOT, 'shared', 'voices.js'), 'utf8')
         .replace(/\r\n/g, '\n')
         .replace(/^export\s+/gm, '')
         .trimEnd()

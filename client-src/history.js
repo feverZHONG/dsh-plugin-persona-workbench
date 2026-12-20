@@ -36,6 +36,10 @@
 
     function historyFieldDisplay(definition, value, t) {
       const empty = t('workbench.historyEmpty')
+      if (definition.field === 'voice' && typeof value === 'string' && value.length > 0) {
+        const parsed = parseVoiceRef(value)
+        return personaVoiceRefLabel({ id: parsed.voice, sourceId: parsed.source, voice: undefined }, t)
+      }
       if (definition.kind === 'boolean') {
         return value === true ? t('workbench.historyYes') : t('workbench.historyNo')
       }

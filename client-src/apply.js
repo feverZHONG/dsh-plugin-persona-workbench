@@ -21,6 +21,7 @@
           const current = store.source.getSnapshot()
           if (current.status === 'ready') void store.refresh()
           else if (current.status === 'error') void store.load()
+          void personaVoiceCatalogLoad(true)
         }
         const onVisibility = () => {
           if (document.visibilityState === 'visible') onFocus()
@@ -157,6 +158,13 @@
         personaSpeechFinishRequest,
         personaSpeechStop,
         personaSpeechClose,
+        normalizePersonaVoiceCatalog,
+        personaVoiceLookup,
+        personaVoiceRefLabel,
+        personaVoiceCatalogLoad,
+        personaVoiceCatalogGetSnapshot,
+        personaVoiceCatalogStore,
+        draftFromPersona,
         historyDraftFromEntry,
         historyDiff,
         personaOptionLabel,

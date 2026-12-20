@@ -60,7 +60,7 @@ const LIMITS = {
 }
 
 const EXPORT_FORMAT = 'dsh-persona-workbench'
-const EXPORT_VERSION = 11
+const EXPORT_VERSION = 12
 const IMPORT_FORMAT = EXPORT_FORMAT
 const IMPORT_VERSION = EXPORT_VERSION
 const MAX_IMPORT_BYTES = 64 * 1024 * 1024
@@ -147,6 +147,73 @@ function estimateContextTokens(text) {
     tenths += char.codePointAt(0) > 0x7f ? 6 : 3
   }
   return Math.ceil(tenths / 10)
+}
+
+// Shared voice-reference rules and the reviewed Edge voice catalog. The Host
+// imports this module; the Client build inlines it after stripping exports.
+const VOICE_SOURCE_DSH = 'dsh'
+const VOICE_SOURCE_EDGE = 'edge'
+const EDGE_TTS_COMMAND = 'edge-tts'
+/** Keep one spoken reply well below an unbounded in-memory response. */
+const TTS_EDGE_AUDIO_MAX_BYTES = 8 * 1024 * 1024
+const TTS_EDGE_IDLE_TIMEOUT_MS = 30_000
+const TTS_EDGE_TOTAL_TIMEOUT_MS = 120_000
+
+// Reviewed against edge-tts 7.3.1. A voice is accepted for Edge synthesis only
+// when it appears here; the list is deliberately bundled so opening a picker
+// never contacts Microsoft.
+const EDGE_VOICES = Object.freeze([
+  { id: 'zh-CN-XiaoxiaoNeural', locale: 'zh-CN', gender: 'female' },
+  { id: 'zh-CN-XiaoyiNeural', locale: 'zh-CN', gender: 'female' },
+  { id: 'zh-CN-YunxiNeural', locale: 'zh-CN', gender: 'male' },
+  { id: 'zh-CN-YunjianNeural', locale: 'zh-CN', gender: 'male' },
+  { id: 'zh-CN-YunxiaNeural', locale: 'zh-CN', gender: 'male' },
+  { id: 'zh-CN-YunyangNeural', locale: 'zh-CN', gender: 'male' },
+  { id: 'zh-CN-liaoning-XiaobeiNeural', locale: 'zh-CN-liaoning', gender: 'female' },
+  { id: 'zh-CN-shaanxi-XiaoniNeural', locale: 'zh-CN-shaanxi', gender: 'female' },
+  { id: 'zh-HK-HiuGaaiNeural', locale: 'zh-HK', gender: 'female' },
+  { id: 'zh-HK-HiuMaanNeural', locale: 'zh-HK', gender: 'female' },
+  { id: 'zh-HK-WanLungNeural', locale: 'zh-HK', gender: 'male' },
+  { id: 'zh-TW-HsiaoChenNeural', locale: 'zh-TW', gender: 'female' },
+  { id: 'zh-TW-HsiaoYuNeural', locale: 'zh-TW', gender: 'female' },
+  { id: 'zh-TW-YunJheNeural', locale: 'zh-TW', gender: 'male' },
+  { id: 'en-US-AriaNeural', locale: 'en-US', gender: 'female' },
+  { id: 'en-US-AvaNeural', locale: 'en-US', gender: 'female' },
+  { id: 'en-US-EmmaNeural', locale: 'en-US', gender: 'female' },
+  { id: 'en-US-JennyNeural', locale: 'en-US', gender: 'female' },
+  { id: 'en-US-AndrewNeural', locale: 'en-US', gender: 'male' },
+  { id: 'en-US-BrianNeural', locale: 'en-US', gender: 'male' },
+  { id: 'en-US-GuyNeural', locale: 'en-US', gender: 'male' },
+  { id: 'en-GB-HollieNeural', locale: 'en-GB', gender: 'female' },
+  { id: 'en-GB-OliverNeural', locale: 'en-GB', gender: 'male' },
+])
+
+function voiceRef(source, voice) {
+  const id = typeof voice === 'string' ? voice.trim() : ''
+  if (id.length === 0) return ''
+  return source === VOICE_SOURCE_EDGE ? `${VOICE_SOURCE_EDGE}:${id}` : `${VOICE_SOURCE_DSH}:${id}`
+}
+
+/** A legacy bare voice id belongs to DSH; only the two known prefixes select another source. */
+function parseVoiceRef(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (text.length === 0) return { source: '', voice: '' }
+  if (text.startsWith(`${VOICE_SOURCE_EDGE}:`)) {
+    return { source: VOICE_SOURCE_EDGE, voice: text.slice(VOICE_SOURCE_EDGE.length + 1) }
+  }
+  if (text.startsWith(`${VOICE_SOURCE_DSH}:`)) {
+    return { source: VOICE_SOURCE_DSH, voice: text.slice(VOICE_SOURCE_DSH.length + 1) }
+  }
+  return { source: VOICE_SOURCE_DSH, voice: text }
+}
+
+function canonicalVoiceRef(value) {
+  const parsed = parseVoiceRef(value)
+  return voiceRef(parsed.source, parsed.voice)
+}
+
+function edgeVoiceInfo(voice) {
+  return EDGE_VOICES.find(item => item.id === voice)
 }
 
     const GENDER_OPTIONS = [
@@ -542,7 +609,7 @@ function estimateContextTokens(text) {
         relationships: relationshipsFromPersona(persona.relationships),
         avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
         gender: typeof persona.gender === 'string' && persona.gender.length > 0 ? persona.gender : 'undisclosed',
-        voice: typeof persona.voice === 'string' ? persona.voice : '',
+        voice: typeof persona.voice === 'string' ? canonicalVoiceRef(persona.voice) : '',
         dialogues: dialoguesFromPersona(persona.dialogues),
         blockEmoji: persona.blockEmoji === true,
         blockTime: persona.blockTime === true,
@@ -642,7 +709,7 @@ function estimateContextTokens(text) {
       dialogues: [
         { question: 'How are you?', answer: 'I am well, thank you. How are you feeling today?' },
       ],
-      voice: 'stella',
+      voice: 'dsh:stella',
       blockEmoji: false,
       blockTime: false,
       tags: ['example', 'friendly'],
@@ -689,7 +756,7 @@ function estimateContextTokens(text) {
       dialogues: [
         { question: '你好吗？', answer: '我很好，谢谢你。你今天感觉怎么样？' },
       ],
-      voice: 'stella',
+        voice: 'dsh:stella',
       blockEmoji: false,
       blockTime: false,
       tags: ['示例', '友好'],
@@ -1088,6 +1155,7 @@ function estimateContextTokens(text) {
         draft: {
           ...EMPTY_DRAFT,
           ...partial,
+          voice: canonicalVoiceRef(typeof partial.voice === 'string' ? partial.voice : ''),
           birthday: partial.birthday ? { ...partial.birthday } : { year: '', month: '', day: '' },
           dialogues: Array.isArray(partial.dialogues) ? partial.dialogues.map(item => ({ ...item })) : [],
           contextGroups: normalizeContextGroups(partial.contextGroups),
@@ -1669,7 +1737,7 @@ function estimateContextTokens(text) {
     }
 
     const CHARACTER_CARD_EXTENSION_KEY = 'dsh-persona-workbench'
-    const CHARACTER_CARD_EXTENSION_VERSION = 3
+    const CHARACTER_CARD_EXTENSION_VERSION = 4
     const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
     function isCardRecord(value) {
@@ -2544,66 +2612,147 @@ function estimateContextTokens(text) {
       return useSyncExternalStore(personaNativeSpeechSubscribe, personaNativeSpeechGetSnapshot)
     }
 
-    const personaTtsStore = {
-      snapshot: {
-        status: 'loading',
-        available: false,
-        voices: [],
-        providerName: '',
-        availability: 'unavailable',
-      },
+    const personaVoiceCatalogStore = {
+      snapshot: { status: 'loading', sources: [] },
       listeners: new Set(),
       promise: null,
     }
 
-    function personaTtsSubscribe(listener) {
-      personaTtsStore.listeners.add(listener)
-      return () => { personaTtsStore.listeners.delete(listener) }
+    function personaVoiceCatalogSubscribe(listener) {
+      personaVoiceCatalogStore.listeners.add(listener)
+      return () => { personaVoiceCatalogStore.listeners.delete(listener) }
     }
 
-    function personaTtsGetSnapshot() {
-      return personaTtsStore.snapshot
+    function personaVoiceCatalogGetSnapshot() {
+      return personaVoiceCatalogStore.snapshot
     }
 
-    function personaTtsPublish(snapshot) {
-      personaTtsStore.snapshot = snapshot
-      for (const listener of [...personaTtsStore.listeners]) listener()
+    function personaVoiceCatalogPublish(snapshot) {
+      personaVoiceCatalogStore.snapshot = snapshot
+      for (const listener of [...personaVoiceCatalogStore.listeners]) listener()
     }
 
-    function personaTtsLoad() {
-      if (personaTtsStore.promise !== null) return personaTtsStore.promise
-      personaTtsStore.promise = (async () => {
+    function normalizePersonaVoice(raw, sourceId) {
+      if (typeof raw === 'string' && raw.trim().length > 0) {
+        const id = raw.trim()
+        return { id, ref: voiceRef(sourceId, id) }
+      }
+      if (raw === null || typeof raw !== 'object' || typeof raw.id !== 'string' || raw.id.trim().length === 0) return null
+      const id = raw.id.trim()
+      return {
+        id,
+        ref: voiceRef(sourceId, id),
+        locale: typeof raw.locale === 'string' ? raw.locale : '',
+        gender: typeof raw.gender === 'string' ? raw.gender : '',
+      }
+    }
+
+    function normalizePersonaVoiceSource(raw, fallbackId) {
+      if (raw === null || typeof raw !== 'object') return null
+      const id = typeof raw.id === 'string' && raw.id.trim().length > 0
+        ? raw.id.trim()
+        : fallbackId
+      if (typeof id !== 'string' || id.length === 0) return null
+      const voices = Array.isArray(raw.voices)
+        ? raw.voices.map(voice => normalizePersonaVoice(voice, id)).filter(voice => voice !== null)
+        : []
+      const seen = new Set()
+      const unique = voices.filter(voice => {
+        if (seen.has(voice.id)) return false
+        seen.add(voice.id)
+        return true
+      })
+      return {
+        id,
+        name: typeof raw.name === 'string' && raw.name.trim().length > 0 ? raw.name.trim() : id,
+        availability: raw.availability === 'ready' ? 'ready' : 'unavailable',
+        reason: typeof raw.reason === 'string' ? raw.reason : '',
+        voices: unique,
+      }
+    }
+
+    function normalizePersonaVoiceCatalog(payload) {
+      const received = Array.isArray(payload && payload.sources) ? payload.sources : []
+      const sources = received.map(source => normalizePersonaVoiceSource(source)).filter(source => source !== null)
+      if (!received.some(source => source && source.id === 'dsh')) {
+        const legacy = normalizePersonaVoiceSource({
+          id: 'dsh',
+          name: typeof (payload && payload.providerName) === 'string' ? payload.providerName : '',
+          availability: payload && payload.availability,
+          reason: payload && payload.availability === 'ready' ? '' : 'tts-unavailable',
+          voices: payload && Array.isArray(payload.voices) ? payload.voices : [],
+        }, 'dsh')
+        if (legacy !== null) {
+          const index = sources.findIndex(source => source.id === 'dsh')
+          if (index === -1) sources.unshift(legacy)
+          else sources[index] = legacy
+        }
+      }
+      return { status: 'ready', sources }
+    }
+
+    function personaVoiceCatalogLoad(force = false) {
+      if (personaVoiceCatalogStore.promise !== null) return personaVoiceCatalogStore.promise
+      if (!force && personaVoiceCatalogStore.snapshot.status === 'ready') {
+        return Promise.resolve(personaVoiceCatalogStore.snapshot)
+      }
+      const pending = (async () => {
         try {
           const response = await fetch(`${BASE}/tts`, { headers: { accept: 'application/json' } })
           const payload = await readJson(response)
-          if (!response.ok || payload === null || typeof payload !== 'object') throw new Error('TTS unavailable')
-          const voices = Array.isArray(payload.voices) ? payload.voices.filter(voice => typeof voice === 'string') : []
-          const availability = typeof payload.availability === 'string' ? payload.availability : 'unavailable'
-          personaTtsPublish({
-            status: 'ready',
-            available: availability === 'ready' && voices.length > 0,
-            voices,
-            providerName: typeof payload.providerName === 'string' ? payload.providerName : '',
-            availability,
-          })
+          if (!response.ok || payload === null || typeof payload !== 'object') throw new Error('TTS catalog unavailable')
+          personaVoiceCatalogPublish(normalizePersonaVoiceCatalog(payload))
         } catch {
-          personaTtsPublish({
-            status: 'error',
-            available: false,
-            voices: [],
-            providerName: '',
-            availability: 'unavailable',
-          })
-          personaTtsStore.promise = null
+          if (personaVoiceCatalogStore.snapshot.status !== 'ready') {
+            personaVoiceCatalogPublish({ status: 'error', sources: [] })
+          }
         }
-        return personaTtsStore.snapshot
+        return personaVoiceCatalogStore.snapshot
       })()
-      return personaTtsStore.promise
+      personaVoiceCatalogStore.promise = pending
+      void pending.finally(() => {
+        if (personaVoiceCatalogStore.promise === pending) personaVoiceCatalogStore.promise = null
+      })
+      return pending
     }
 
-    function usePersonaTtsStatus() {
-      const snapshot = useSyncExternalStore(personaTtsSubscribe, personaTtsGetSnapshot)
-      useEffect(() => { void personaTtsLoad() }, [])
+    function personaVoiceLookup(catalog, ref) {
+      const parsed = parseVoiceRef(ref)
+      if (parsed.voice.length === 0) return null
+      const normalizedRef = voiceRef(parsed.source, parsed.voice)
+      const source = catalog.sources.find(item => item.id === parsed.source)
+      const voice = source && source.voices.find(item => item.id === parsed.voice)
+      return {
+        ref: normalizedRef,
+        id: parsed.voice,
+        sourceId: parsed.source,
+        sourceName: source ? source.name : parsed.source,
+        source,
+        voice,
+        available: voice !== undefined && source !== undefined && source.availability === 'ready',
+      }
+    }
+
+    function personaVoiceRefLabel(info, t) {
+      if (info === null) return ''
+      const name = info.sourceId === 'dsh'
+        ? (info.id === 'stella' || info.id === 'tide'
+          ? t(`workbench.voiceName.${info.id}`)
+          : info.id)
+        : info.id.replace(/Neural$/, '').split('-').pop()
+      if (info.voice === undefined) return name
+      const locale = typeof info.voice.locale === 'string' && info.voice.locale.length > 0
+        ? t(`workbench.voiceLocale.${info.voice.locale}`)
+        : ''
+      const gender = info.voice.gender === 'female' || info.voice.gender === 'male'
+        ? t(`workbench.voiceGender.${info.voice.gender}`)
+        : ''
+      return [name, locale, gender].filter(part => part.length > 0).join(' · ')
+    }
+
+    function usePersonaVoiceCatalog() {
+      const snapshot = useSyncExternalStore(personaVoiceCatalogSubscribe, personaVoiceCatalogGetSnapshot)
+      useEffect(() => { void personaVoiceCatalogLoad() }, [])
       return snapshot
     }
 
@@ -2645,6 +2794,10 @@ function estimateContextTokens(text) {
 
     function historyFieldDisplay(definition, value, t) {
       const empty = t('workbench.historyEmpty')
+      if (definition.field === 'voice' && typeof value === 'string' && value.length > 0) {
+        const parsed = parseVoiceRef(value)
+        return personaVoiceRefLabel({ id: parsed.voice, sourceId: parsed.source, voice: undefined }, t)
+      }
       if (definition.kind === 'boolean') {
         return value === true ? t('workbench.historyYes') : t('workbench.historyNo')
       }
@@ -2951,20 +3104,39 @@ function estimateContextTokens(text) {
       'workbench.removeDialogue': '删除本轮',
       'workbench.voiceLabel': '角色声音',
       'workbench.voiceUnset': '未设置',
-      'workbench.voiceHint': '可选。从 DSH 的 TTS 配置中选择音色；保存后可用于试听和按角色朗读助手回复。',
-      'workbench.voiceUnavailable': '当前 DSH 没有可用的 TTS 音色；启用语音合成配置后可选择。',
+      'workbench.voiceHint': '可选。选择后保存，可用于试听和按角色朗读助手回复；不同来源的可用音色见下方。',
+      'workbench.voiceUnavailable': '当前没有可用的 TTS 音色；请配置 DSH 语音，或安装 edge-tts 后刷新。',
       'workbench.voiceProvider': '当前 TTS：{provider}',
-      'workbench.voiceLoadError': '无法读取 DSH 的 TTS 配置。',
+      'workbench.voiceLoadError': '无法读取当前可用的音色来源，请稍后重试。',
+      'workbench.voiceSavedUnavailable': '已保存的音色当前不在可用目录中；请重新选择。新选择保存前，原值会保留。',
+      'workbench.voiceSelectedUnavailable': '所选音色的来源当前不可用；请重新选择或恢复该来源。',
+      'workbench.voiceSourceUnavailable': '{source}（不可用）',
+      'workbench.voiceSavedValue': '已保存：{voice}',
+      'workbench.voiceEdgeNotice': 'Microsoft Edge 音色通过本机 edge-tts 合成，文本会发送到微软在线语音服务；需要网络并已安装 edge-tts。',
       'workbench.voicePreview': '试听',
+      'workbench.voicePreviewTooltip': '试听所选音色；试听文本会发送给当前 DSH 语音服务（若为云端则离开本机）。',
+      'workbench.voicePreviewEdgeTooltip': '试听所选 Edge 音色；示例文本会通过本机 edge-tts 发送到微软在线语音服务。',
       'workbench.voicePreviewLoading': '生成中…',
       'workbench.voicePreviewStop': '停止试听',
       'workbench.voicePreviewFallback': '所选音色当前不可用，已使用默认音色试听。',
       'workbench.voicePreviewText': '你好，这是角色声音的试听。',
       'workbench.readAloud': '用角色音色朗读',
       'workbench.readAloudTooltip': '用角色音色朗读；这条回复清理格式后的正文会发送给当前 TTS 服务（若为云端则离开本机）',
+      'workbench.readAloudEdgeTooltip': '用角色音色朗读；这条回复清理格式后的正文会通过本机 edge-tts 发送到微软在线语音服务。',
       'workbench.readAloudLoading': '正在生成语音…',
       'workbench.readAloudStop': '停止朗读',
       'workbench.nativeReadAloudBusy': 'DSH 正在使用内置朗读。请先停止内置朗读，再用角色音色播放或试听。',
+      'workbench.voiceName.stella': 'stella（海星）',
+      'workbench.voiceName.tide': 'tide（暗潮）',
+      'workbench.voiceLocale.zh-CN': '普通话',
+      'workbench.voiceLocale.zh-CN-liaoning': '辽宁方言',
+      'workbench.voiceLocale.zh-CN-shaanxi': '陕西方言',
+      'workbench.voiceLocale.zh-HK': '粤语',
+      'workbench.voiceLocale.zh-TW': '台湾国语',
+      'workbench.voiceLocale.en-US': '美式英语',
+      'workbench.voiceLocale.en-GB': '英式英语',
+      'workbench.voiceGender.female': '女声',
+      'workbench.voiceGender.male': '男声',
       'workbench.blockEmojiLabel': '屏蔽 emoji',
       'workbench.blockEmojiHint': '开启后，角色回复中不得使用 emoji 或表情符号。',
       'workbench.blockTimeLabel': '屏蔽时间',
@@ -3066,7 +3238,7 @@ function estimateContextTokens(text) {
       'jsonTemplate.guideKey': '_说明',
       'jsonTemplate.note1': '单人人设模板：按示例改成你的角色资料，用工作台「导入资料」导入并保存。',
       'jsonTemplate.note2': '必填：name（昵称）、userAddress（称呼）、prompt（详细设定）；其余可留空、删除或用空数组 []。',
-      'jsonTemplate.note3': 'tags 用字符串数组，contextGroups 用 true/false 控制注入；avatar 留空或填图片 Data URL，voice 留空或填 DSH 可用音色。导入时会忽略本说明。',
+      'jsonTemplate.note3': 'tags 用字符串数组，contextGroups 用 true/false 控制注入；avatar 留空或填图片 Data URL，voice 留空或从工作台选择可用音色（如 dsh:stella、edge:zh-CN-XiaoxiaoNeural）。导入时会忽略本说明。',
       'workbench.aiImport': 'AI 一键导入',
       'workbench.aiImportTitle': 'AI 一键导入角色资料',
       'workbench.aiImportHint': '粘贴角色资料，AI 使用当前默认模型填入新草稿：只保留角色设定，优先匹配现有字段，其余整理到详细设定。不会自动保存。',
@@ -3256,6 +3428,11 @@ function estimateContextTokens(text) {
       'error.ttsEmpty': '没有可朗读的文本。',
       'error.ttsTextTooLong': '这条回复清理格式后超过单次朗读的长度上限，请缩短回复后重试。',
       'error.ttsOutputTooLarge': '合成出的音频超过单次朗读的安全大小上限，已停止。',
+      'error.tts-voice-unavailable': '保存的音色当前不可用，请在角色声音中重新选择。',
+      'error.tts-edge-unavailable': 'edge-tts 不可用。请确认已安装并能在 DSH 的进程环境中运行 edge-tts，然后重试。',
+      'error.tts-edge-timeout': 'Edge 语音合成超时，请检查网络或语音服务状态后重试。',
+      'error.tts-edge-failed': 'Edge 语音合成失败，请检查网络或语音服务状态后重试。',
+      'error.tts-catalog-unavailable': '无法读取当前可用的音色来源，请稍后重试。',
       'error.readUnavailable': '无法读取该会话消息。',
       'error.messageNotFound': '找不到该助手回复。',
       'error.personaNotSelected': '请先为该会话选择一个人设。',
@@ -3435,20 +3612,39 @@ function estimateContextTokens(text) {
       'workbench.removeDialogue': 'Remove round',
       'workbench.voiceLabel': 'Persona voice',
       'workbench.voiceUnset': 'Not set',
-      'workbench.voiceHint': 'Optional. Choose a voice from the DSH TTS configuration. After saving, it can be previewed and used to read assistant replies with this persona.',
-      'workbench.voiceUnavailable': 'No DSH TTS voice is available. Enable speech synthesis and a voice can be chosen here.',
+      'workbench.voiceHint': 'Optional. Save a selection to preview it and read assistant replies with this persona; available voices from each source are listed below.',
+      'workbench.voiceUnavailable': 'No TTS voice is available. Configure DSH speech synthesis, or install edge-tts and refresh.',
       'workbench.voiceProvider': 'Current TTS: {provider}',
-      'workbench.voiceLoadError': 'Could not read the DSH TTS configuration.',
+      'workbench.voiceLoadError': 'Could not read the available voice sources. Try again in a moment.',
+      'workbench.voiceSavedUnavailable': 'The saved voice is not in the current catalog. Choose another voice; the old value stays until the new choice is saved.',
+      'workbench.voiceSelectedUnavailable': 'The selected voice source is unavailable. Choose another voice or restore that source.',
+      'workbench.voiceSourceUnavailable': '{source} (unavailable)',
+      'workbench.voiceSavedValue': 'Saved: {voice}',
+      'workbench.voiceEdgeNotice': 'Microsoft Edge voices are synthesized through the local edge-tts command, which sends the text to Microsoft’s online speech service. Network access and an installed edge-tts are required.',
       'workbench.voicePreview': 'Preview',
+      'workbench.voicePreviewTooltip': 'Preview the selected voice; the sample is sent to the current DSH speech service and leaves this device when that provider is cloud-hosted.',
+      'workbench.voicePreviewEdgeTooltip': 'Preview the selected Edge voice; the sample is sent to Microsoft’s online speech service through the local edge-tts command.',
       'workbench.voicePreviewLoading': 'Preparing…',
       'workbench.voicePreviewStop': 'Stop preview',
       'workbench.voicePreviewFallback': 'The selected voice is unavailable; previewed with the default voice.',
       'workbench.voicePreviewText': 'Hello, this is how this voice sounds.',
       'workbench.readAloud': 'Read aloud with the persona voice',
       'workbench.readAloudTooltip': 'Read aloud with the persona voice; the cleaned text of this reply is sent to the current TTS service (and leaves this device if that provider is cloud-hosted)',
+      'workbench.readAloudEdgeTooltip': 'Read aloud with the persona voice; the cleaned text of this reply is sent to Microsoft’s online speech service through the local edge-tts command.',
       'workbench.readAloudLoading': 'Generating audio…',
       'workbench.readAloudStop': 'Stop reading',
       'workbench.nativeReadAloudBusy': 'DSH is using built-in read aloud. Stop it before playing or previewing a persona voice.',
+      'workbench.voiceName.stella': 'Stella',
+      'workbench.voiceName.tide': 'Tide',
+      'workbench.voiceLocale.zh-CN': 'Mandarin',
+      'workbench.voiceLocale.zh-CN-liaoning': 'Liaoning dialect',
+      'workbench.voiceLocale.zh-CN-shaanxi': 'Shaanxi dialect',
+      'workbench.voiceLocale.zh-HK': 'Cantonese',
+      'workbench.voiceLocale.zh-TW': 'Taiwan Mandarin',
+      'workbench.voiceLocale.en-US': 'American English',
+      'workbench.voiceLocale.en-GB': 'British English',
+      'workbench.voiceGender.female': 'female',
+      'workbench.voiceGender.male': 'male',
       'workbench.blockEmojiLabel': 'Block emoji',
       'workbench.blockEmojiHint': 'When enabled, the persona must not use emoji or emoticons in its replies.',
       'workbench.blockTimeLabel': 'Block time',
@@ -3550,7 +3746,7 @@ function estimateContextTokens(text) {
       'jsonTemplate.guideKey': '_Notes',
       'jsonTemplate.note1': 'Single-persona template: replace the examples with your own details, then use Import profile and Save.',
       'jsonTemplate.note2': 'Required: name (nickname), userAddress (how the persona addresses you), and prompt (detailed instructions). Leave other fields empty, delete them, or use [].',
-      'jsonTemplate.note3': 'tags is a string array, and true/false in contextGroups switches injection groups. avatar takes an image Data URL or "", and voice takes an available DSH TTS voice or "". This note is ignored on import.',
+      'jsonTemplate.note3': 'tags is a string array, and true/false in contextGroups switches injection groups. avatar takes an image Data URL or "", and voice is empty or an available voice reference chosen in the workbench, such as dsh:stella or edge:zh-CN-XiaoxiaoNeural. This note is ignored on import.',
       'workbench.aiImport': 'One-click AI import',
       'workbench.aiImportTitle': 'One-click character import with AI',
       'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new draft: only persona content is kept, existing fields are matched first, and the rest is organized into Detailed instructions. Nothing is saved automatically.',
@@ -3740,6 +3936,11 @@ function estimateContextTokens(text) {
       'error.ttsEmpty': 'There is no readable text.',
       'error.ttsTextTooLong': 'This reply exceeds the per-read length limit after cleanup. Shorten the reply and try again.',
       'error.ttsOutputTooLarge': 'The synthesized audio exceeds the per-read safety limit. Reading stopped.',
+      'error.tts-voice-unavailable': 'The saved voice is not available. Choose another voice under Persona voice.',
+      'error.tts-edge-unavailable': 'edge-tts is unavailable. Install it and make it runnable in DSH’s process environment, then try again.',
+      'error.tts-edge-timeout': 'Edge speech synthesis timed out. Check the network or speech service and try again.',
+      'error.tts-edge-failed': 'Edge speech synthesis failed. Check the network or speech service and try again.',
+      'error.tts-catalog-unavailable': 'Could not read the available voice sources. Try again in a moment.',
       'error.readUnavailable': 'Could not read that session message.',
       'error.messageNotFound': 'Could not find that assistant reply.',
       'error.personaNotSelected': 'Select a persona for this session first.',
@@ -3820,6 +4021,11 @@ function estimateContextTokens(text) {
       'tts-empty': 'error.ttsEmpty',
       'tts-text-too-long': 'error.ttsTextTooLong',
       'tts-output-too-large': 'error.ttsOutputTooLarge',
+      'tts-voice-unavailable': 'error.tts-voice-unavailable',
+      'tts-edge-unavailable': 'error.tts-edge-unavailable',
+      'tts-edge-timeout': 'error.tts-edge-timeout',
+      'tts-edge-failed': 'error.tts-edge-failed',
+      'tts-catalog-unavailable': 'error.tts-catalog-unavailable',
       'read-aloud-busy': 'workbench.nativeReadAloudBusy',
       'read-unavailable': 'error.readUnavailable',
       'message-not-found': 'error.messageNotFound',
@@ -5399,9 +5605,11 @@ function estimateContextTokens(text) {
       const [notice, setNotice] = useState(null)
       const speech = usePersonaSpeechState()
       const nativeActive = usePersonaNativeSpeechState()
+      const catalog = usePersonaVoiceCatalog()
       const key = `persona-voice-preview:${voice}`
       const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
       const blocked = nativeActive && !active
+      const voiceInfo = catalog.status === 'ready' ? personaVoiceLookup(catalog, voice) : null
 
       useEffect(() => {
         setError(null)
@@ -5450,7 +5658,11 @@ function estimateContextTokens(text) {
           type: 'button',
           className: 'pw-btn',
           disabled: busy || blocked || (!active && (disabled || voice.trim().length === 0)),
-          title: blocked ? t('workbench.nativeReadAloudBusy') : undefined,
+          title: blocked
+            ? t('workbench.nativeReadAloudBusy')
+            : voiceInfo !== null && voiceInfo.sourceId === 'edge'
+              ? t('workbench.voicePreviewEdgeTooltip')
+              : t('workbench.voicePreviewTooltip'),
           'aria-pressed': active,
           onClick: () => { void onClick() },
         }, busy
@@ -5469,22 +5681,40 @@ function estimateContextTokens(text) {
       const [error, setError] = useState(null)
       const speech = usePersonaSpeechState()
       const nativeActive = usePersonaNativeSpeechState()
-      const tts = usePersonaTtsStatus()
-      const hasVoice = usePersonaWorkbench(state => {
+      const catalog = usePersonaVoiceCatalog()
+      const savedVoice = usePersonaWorkbench(state => {
         const id = state.selections[sessionId]
-        if (typeof id !== 'string') return false
+        if (typeof id !== 'string') return ''
         const persona = state.personas.find(item => item.id === id)
-        return persona !== undefined && typeof persona.voice === 'string' && persona.voice.trim().length > 0
+        return persona !== undefined && typeof persona.voice === 'string' ? persona.voice : ''
       })
       const key = `persona-message:${sessionId}:${messageId}`
       const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
       const blocked = nativeActive && !active
+      const voiceInfo = typeof savedVoice === 'string' && savedVoice.length > 0 && catalog.status === 'ready'
+        ? personaVoiceLookup(catalog, savedVoice)
+        : null
+      const voiceAvailable = voiceInfo !== null && voiceInfo.available === true
+      const unavailable = !active && savedVoice.length > 0 && catalog.status !== 'loading' && !voiceAvailable
+      const unavailableCode = catalog.status === 'error'
+        ? 'tts-catalog-unavailable'
+        : voiceInfo === null || voiceInfo.source === undefined || voiceInfo.voice === undefined
+          ? 'tts-voice-unavailable'
+          : voiceInfo.sourceId === 'edge'
+            ? 'tts-edge-unavailable'
+            : 'tts-unavailable'
+      const unavailableMessage = t(`error.${unavailableCode}`)
 
       useEffect(() => {
-        if (active && (!tts.available || !hasVoice)) personaSpeechStop()
-      }, [tts.available, hasVoice, active])
+        if (active && !voiceAvailable) personaSpeechStop()
+      }, [voiceAvailable, active])
 
-      if (!tts.available || !hasVoice) return null
+      useEffect(() => {
+        if (nativeActive) return
+        setError(current => current !== null && current.code === 'read-aloud-busy' ? null : current)
+      }, [nativeActive])
+
+      if (catalog.status === 'loading' || typeof savedVoice !== 'string' || savedVoice.length === 0) return null
 
       const label = busy
         ? t('workbench.readAloudLoading')
@@ -5496,7 +5726,15 @@ function estimateContextTokens(text) {
           personaSpeechStop()
           return
         }
-        if (busy || blocked) return
+        if (busy) return
+        if (blocked) {
+          setError(errorWithCode('read-aloud-busy'))
+          return
+        }
+        if (!voiceAvailable) {
+          setError(errorWithCode(catalog.status === 'error' ? 'tts-catalog-unavailable' : unavailableCode))
+          return
+        }
         if (personaNativeSpeechActive()) {
           setError(errorWithCode('read-aloud-busy'))
           return
@@ -5527,10 +5765,21 @@ function estimateContextTokens(text) {
       },
         h('button', {
           type: 'button',
-          title: blocked ? t('workbench.nativeReadAloudBusy') : t('workbench.readAloudTooltip'),
-          'aria-label': blocked ? t('workbench.nativeReadAloudBusy') : label,
+          title: blocked
+            ? t('workbench.nativeReadAloudBusy')
+            : unavailable
+              ? unavailableMessage
+              : voiceInfo !== null && voiceInfo.sourceId === 'edge'
+                ? t('workbench.readAloudEdgeTooltip')
+                : t('workbench.readAloudTooltip'),
+          'aria-label': blocked
+            ? t('workbench.nativeReadAloudBusy')
+            : unavailable
+              ? unavailableMessage
+              : label,
           'aria-pressed': active,
-          disabled: busy || blocked,
+          'aria-disabled': busy || blocked || unavailable ? true : undefined,
+          disabled: busy,
           onClick: () => { void onClick() },
           style: {
             display: 'inline-flex',
@@ -5543,8 +5792,8 @@ function estimateContextTokens(text) {
             borderRadius: '6px',
             background: 'transparent',
             color: active ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-label-secondary)',
-            cursor: busy ? 'wait' : blocked ? 'not-allowed' : 'pointer',
-            opacity: busy || blocked ? 0.5 : 1,
+            cursor: busy ? 'wait' : blocked || unavailable ? 'not-allowed' : 'pointer',
+            opacity: busy || blocked || unavailable ? 0.5 : 1,
           },
         }, active
           ? h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': true },
@@ -6548,17 +6797,24 @@ function estimateContextTokens(text) {
           idPrefix: 'pw-emotion',
         })))
 
-      const voiceOptions = [...voiceCatalog.voices]
-      if (draft.voice.length > 0 && !voiceOptions.includes(draft.voice)) voiceOptions.push(draft.voice)
+      const selectedVoice = voiceCatalog.status === 'ready' ? personaVoiceLookup(voiceCatalog, draft.voice) : null
+      const savedVoiceMissing = selectedVoice !== null && selectedVoice.voice === undefined
+      const voiceOptionCount = voiceCatalog.status === 'ready'
+        ? voiceCatalog.sources.reduce((count, source) => count + source.voices.length, 0)
+        : 0
       const voiceHint = voiceCatalog.status === 'error'
         ? t('workbench.voiceLoadError')
-        : voiceCatalog.status === 'ready' && voiceOptions.length === 0
+        : voiceCatalog.status === 'ready' && voiceOptionCount === 0
           ? t('workbench.voiceUnavailable')
-          : t('workbench.voiceHint')
+          : savedVoiceMissing
+            ? t('workbench.voiceSavedUnavailable')
+            : selectedVoice !== null && selectedVoice.source !== undefined && !selectedVoice.available
+              ? t('workbench.voiceSelectedUnavailable')
+              : t('workbench.voiceHint')
       const voicePreviewDisabled = locked
         || voiceCatalog.status !== 'ready'
-        || voiceCatalog.availability !== 'ready'
-        || voiceCatalog.voices.length === 0
+        || selectedVoice === null
+        || !selectedVoice.available
       dialogueFields.push(h('div', { key: 'voice', className: 'pw-field' },
         h('label', { htmlFor: 'pw-voice' },
           h('span', null, t('workbench.voiceLabel'))),
@@ -6566,7 +6822,7 @@ function estimateContextTokens(text) {
           h('select', {
             id: 'pw-voice',
             className: 'pw-input',
-            disabled: locked || voiceOptions.length === 0,
+            disabled: locked || voiceOptionCount === 0,
             value: draft.voice,
             onChange: (event) => {
               clearFieldMessages()
@@ -6574,11 +6830,30 @@ function estimateContextTokens(text) {
             },
           },
           h('option', { value: '' }, t('workbench.voiceUnset')),
-          voiceOptions.map(voice => h('option', { key: voice, value: voice }, voice))),
+          voiceCatalog.sources.map(source => h('optgroup', {
+            key: source.id,
+            label: source.availability === 'ready'
+              ? source.name
+              : t('workbench.voiceSourceUnavailable', { source: source.name }),
+          },
+          source.voices.map(voice => h('option', {
+            key: voice.ref,
+            value: voice.ref,
+            disabled: source.availability !== 'ready',
+          }, personaVoiceRefLabel({
+            ref: voice.ref,
+            id: voice.id,
+            sourceId: source.id,
+            sourceName: source.name,
+            source,
+            voice,
+            available: source.availability === 'ready',
+          }, t))))),
+          savedVoiceMissing ? h('option', { value: draft.voice }, t('workbench.voiceSavedValue', { voice: draft.voice })) : null),
           h(VoicePreviewButton, { voice: draft.voice, disabled: voicePreviewDisabled, t })),
         h('p', { className: 'pw-hint' }, voiceHint),
-        voiceCatalog.status === 'ready' && voiceCatalog.providerName.length > 0
-          ? h('p', { className: 'pw-hint' }, t('workbench.voiceProvider', { provider: voiceCatalog.providerName }))
+        voiceCatalog.status === 'ready' && voiceCatalog.sources.some(source => source.id === 'edge')
+          ? h('p', { className: 'pw-hint' }, t('workbench.voiceEdgeNotice'))
           : null))
 
       guardFields.push(h('div', { key: 'blockEmoji', className: 'pw-field' },
@@ -6731,7 +7006,7 @@ function estimateContextTokens(text) {
       const [previewError, setPreviewError] = useState(null)
       const [query, setQuery] = useState('')
       const [favoritesOnly, setFavoritesOnly] = useState(false)
-      const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerName: '', voices: [], availability: 'unavailable' })
+      const voiceCatalog = usePersonaVoiceCatalog()
       const [importPreview, setImportPreview] = useState(null)
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
@@ -6923,30 +7198,6 @@ function estimateContextTokens(text) {
         setAvatarSource(null)
         closeAvatarSource(source)
       }, [selectedId, creating])
-
-      useEffect(() => {
-        let cancelled = false
-        const loadVoices = async () => {
-          try {
-            const response = await fetch(`${BASE}/tts`, { headers: { accept: 'application/json' } })
-            const payload = await readJson(response)
-            if (!response.ok || payload === null || typeof payload !== 'object') throw new Error('TTS catalog unavailable')
-            if (cancelled) return
-            setVoiceCatalog({
-              status: 'ready',
-              providerName: typeof payload.providerName === 'string' ? payload.providerName : '',
-              voices: Array.isArray(payload.voices) ? payload.voices.filter(voice => typeof voice === 'string') : [],
-              availability: typeof payload.availability === 'string' ? payload.availability : 'unavailable',
-            })
-          } catch {
-            if (!cancelled) {
-              setVoiceCatalog({ status: 'error', providerName: '', voices: [], availability: 'unavailable' })
-            }
-          }
-        }
-        void loadVoices()
-        return () => { cancelled = true }
-      }, [])
 
       const usage = useMemo(() => {
         const counts = new Map()
@@ -9314,6 +9565,7 @@ function estimateContextTokens(text) {
           const current = store.source.getSnapshot()
           if (current.status === 'ready') void store.refresh()
           else if (current.status === 'error') void store.load()
+          void personaVoiceCatalogLoad(true)
         }
         const onVisibility = () => {
           if (document.visibilityState === 'visible') onFocus()
@@ -9450,6 +9702,13 @@ function estimateContextTokens(text) {
         personaSpeechFinishRequest,
         personaSpeechStop,
         personaSpeechClose,
+        normalizePersonaVoiceCatalog,
+        personaVoiceLookup,
+        personaVoiceRefLabel,
+        personaVoiceCatalogLoad,
+        personaVoiceCatalogGetSnapshot,
+        personaVoiceCatalogStore,
+        draftFromPersona,
         historyDraftFromEntry,
         historyDiff,
         personaOptionLabel,

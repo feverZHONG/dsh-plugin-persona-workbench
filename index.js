@@ -162,7 +162,7 @@ export async function apply(ctx) {
       kind: 'exact',
       auth: 'required',
       path,
-      handler: (req, res, peer) => {
+      handler: async (req, res, peer) => {
         if (!isOwner(peer)) {
           sendJson(res, 403, { code: 'forbidden', message: 'Owner access required.' })
           return
@@ -171,7 +171,7 @@ export async function apply(ctx) {
           sendMethodNotAllowed(res, 'GET')
           return
         }
-        sendJson(res, 200, getPayload())
+        sendJson(res, 200, await getPayload())
       },
     }), `persona-workbench: GET ${path}`)
   }
