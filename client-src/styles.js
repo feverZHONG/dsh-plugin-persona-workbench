@@ -7,6 +7,7 @@
 .pw-pageMessages { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
 .pw-heading h1 { margin:0; font-size:20px; line-height:28px; font-weight:500; }
 .pw-subtitle { margin:8px 0 0; max-width:760px; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:1.7; }
+.pw-securityNotice { margin-top:8px; max-width:760px; color:var(--dsw-alias-state-warn-primary); }
 .pw-grid { display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:24px; align-items:start; }
 @media (max-width: 860px) { .pw-grid { grid-template-columns:1fr; } .pw-content { padding:20px 20px 40px; } .pw-listPane { max-height:280px; } .pw-list { overflow:auto; } }
 .pw-card { border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-1); }

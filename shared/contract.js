@@ -6,6 +6,8 @@ export const AVATAR_STORED_MAX_BYTES = 1024 * 1024
 export const AVATAR_OUTPUT_MAX_SIZE = 512
 export const AVATAR_MAX_DIMENSION = 16_384
 export const AVATAR_MAX_PIXELS = 40_000_000
+/** Maximum decoded bytes across all character-card text chunks in one PNG. */
+export const CHARACTER_CARD_METADATA_MAX_BYTES = 8 * 1024 * 1024
 export const AVATAR_ZOOM_MAX = 4
 export const AVATAR_WEBP_QUALITIES = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]
 export const AVATAR_DATA_MAX = 4 * Math.ceil(AVATAR_STORED_MAX_BYTES / 3) + AVATAR_DATA_PREFIX.length
@@ -53,6 +55,11 @@ export const HISTORY_LIMIT = 10
 export const AI_SOURCE_MAX = 20_000
 export const AI_TIMEOUT_MS = 120_000
 export const AI_ASSIST_INSTRUCTION_MAX = 500
+export const TTS_PREVIEW_MAX = 500
+/** Maximum cleaned reply length accepted by the read-aloud endpoint. */
+export const TTS_READ_MAX_CHARACTERS = 2_000
+/** Maximum raw PCM bytes buffered for one synthesized response. */
+export const TTS_AUDIO_MAX_BYTES = 32 * 1024 * 1024
 export const AI_ASSIST_FIELDS = [
   'name',
   'userAddress',

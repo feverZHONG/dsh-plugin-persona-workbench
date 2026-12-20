@@ -1543,7 +1543,8 @@
       const header = h('header', { className: 'pw-heading' },
         h('div', { className: 'pw-headingText' },
           h('h1', null, t('workbench.title')),
-          h('p', { className: 'pw-subtitle' }, t('workbench.subtitle'))),
+          h('p', { className: 'pw-subtitle' }, t('workbench.subtitle')),
+          h('p', { className: 'pw-hint pw-securityNotice' }, t('workbench.securityNotice'))),
         h('div', { className: 'pw-actions' },
           h('select', {
             className: 'pw-select',
@@ -1727,6 +1728,8 @@
                 h('span', { className: 'pw-aiMark', 'aria-hidden': true }, 'AI'),
                 h('h2', null, t('workbench.aiImportTitle')))),
             h('p', { id: 'pw-ai-hint', className: 'pw-hint' }, t('workbench.aiImportHint')),
+            h('div', { className: 'pw-callout', role: 'note' },
+              h('p', null, t('workbench.aiImportPrivacy'))),
             aiPending === null
               ? h('div', { className: 'pw-aiBody' },
                 h('div', { className: 'pw-field' },
@@ -1844,6 +1847,8 @@
                 h('span', { className: 'pw-importPreviewFile' }, t('workbench.importPreviewFile', { name: importPreview.fileName }))),
               h('span', { className: 'pw-importPreviewCount' }, t('workbench.importPreviewCount', { count: recognizedCount, selected: selectedCount }))),
             h('p', { className: 'pw-hint' }, t('workbench.importPreviewHint')),
+            h('div', { className: 'pw-callout', role: 'note' },
+              h('p', null, t('workbench.importPreviewSecurity'))),
             importPreview.cardSpec !== null && importPreview.cardSpec !== undefined
               ? h('p', { className: 'pw-hint' }, t('workbench.importPreviewCard'))
               : null,
@@ -1932,6 +1937,8 @@
                 h('span', { className: 'pw-aiMark', 'aria-hidden': true }, 'AI'),
                 h('h2', null, t('workbench.aiAssistTitle')))),
             h('p', { className: 'pw-hint' }, t('workbench.aiAssistHint')),
+            h('div', { className: 'pw-callout', role: 'note' },
+              h('p', null, t('workbench.aiAssistPrivacy'))),
             assistPending === null
               ? h('div', { className: 'pw-aiBody' },
                 h('div', { className: 'pw-field' },

@@ -391,7 +391,7 @@
       },
         h('button', {
           type: 'button',
-          title: label,
+          title: t('workbench.readAloudTooltip'),
           'aria-label': label,
           'aria-pressed': active,
           disabled: busy,

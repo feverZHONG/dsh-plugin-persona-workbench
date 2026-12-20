@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { AVATAR_DATA_MAX } from '../shared/contract.js'
+import { deflateSync } from 'node:zlib'
+import {
+  AVATAR_DATA_MAX,
+  AVATAR_MAX_DIMENSION,
+  CHARACTER_CARD_METADATA_MAX_BYTES,
+} from '../shared/contract.js'
 
 let loaded
 globalThis.window = {
@@ -60,6 +65,8 @@ const {
   avatarPreviewLayout,
   avatarDragView,
   avatarZoomView,
+  readAvatarDimensions,
+  loadAvatarSource,
   normalizePayload,
   draftFromImportPreview,
   createWorkbenchStore,
@@ -509,6 +516,183 @@ assert.throws(
   () => parseCharacterCardJsonText(JSON.stringify({ spec: 'chara_card_v2', data: [] })),
   error => error.code === 'character-card-invalid',
 )
+
+// Character-card PNG metadata is decompressed incrementally under a hard cap.
+function testPngChunk(type, data) {
+  const chunk = new Uint8Array(12 + data.length)
+  const view = new DataView(chunk.buffer)
+  view.setUint32(0, data.length)
+  for (let index = 0; index < 4; index += 1) chunk[4 + index] = type.charCodeAt(index)
+  chunk.set(data, 8)
+  view.setUint32(8 + data.length, crc32(chunk.subarray(4, 8 + data.length)))
+  return chunk
+}
+
+function testZtxtChunk(keyword, compressed) {
+  const name = new TextEncoder().encode(keyword)
+  const data = new Uint8Array(name.length + 2 + compressed.length)
+  data.set(name)
+  data[name.length + 1] = 0
+  data.set(compressed, name.length + 2)
+  return testPngChunk('zTXt', data)
+}
+
+function testItxtChunk(keyword, compressed) {
+  const name = new TextEncoder().encode(keyword)
+  const data = new Uint8Array(name.length + 5 + compressed.length)
+  data.set(name)
+  let offset = name.length
+  data[offset] = 0
+  data[offset + 1] = 1
+  data[offset + 2] = 0
+  data[offset + 3] = 0
+  data[offset + 4] = 0
+  data.set(compressed, offset + 5)
+  return testPngChunk('iTXt', data)
+}
+
+function testPngWithChunk(png, chunk) {
+  const result = new Uint8Array(png.length + chunk.length)
+  const end = png.length - 12
+  result.set(png.subarray(0, end))
+  result.set(chunk, end)
+  result.set(png.subarray(end), end + chunk.length)
+  return result
+}
+
+const compressedCardText = deflateSync(Buffer.from(JSON.stringify(exportedCard), 'utf8'))
+const pngWithCompressedItxt = testPngWithChunk(sourcePng, testItxtChunk('chara', compressedCardText))
+assert.equal((await parseCharacterCardPng(pngWithCompressedItxt)).data.name, exportedCard.data.name)
+const beforeBomb = Date.now()
+const metadataBomb = testZtxtChunk(
+  'chara',
+  deflateSync(Buffer.alloc(CHARACTER_CARD_METADATA_MAX_BYTES + 1, 0x20)),
+)
+await assert.rejects(
+  parseCharacterCardPng(testPngWithChunk(sourcePng, metadataBomb)),
+  error => error.code === 'character-card-too-large',
+)
+assert.equal(CHARACTER_CARD_METADATA_MAX_BYTES, 8 * 1024 * 1024)
+assert.ok(Date.now() - beforeBomb < 10_000, 'bounded decompression should stop promptly')
+
+// Supported avatar headers are measured before the browser image decoder runs.
+function testPngHeader(width, height) {
+  const bytes = new Uint8Array(24)
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  bytes.set(new TextEncoder().encode('IHDR'), 12)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(8, 13)
+  view.setUint32(16, width)
+  view.setUint32(20, height)
+  return bytes
+}
+
+function testGifHeader(width, height) {
+  const bytes = new Uint8Array(13)
+  bytes.set(new TextEncoder().encode('GIF89a'))
+  const view = new DataView(bytes.buffer)
+  view.setUint16(6, width, true)
+  view.setUint16(8, height, true)
+  return bytes
+}
+
+function testJpegHeader(width, height) {
+  const bytes = new Uint8Array([
+    0xff, 0xd8,
+    0xff, 0xe0, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00,
+    0xff, 0xc0, 0x00, 0x0b, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x01, 0x11, 0x00, 0x00,
+  ])
+  return bytes
+}
+
+function testWebpHeader(kind, width, height) {
+  if (kind === 'VP8X') {
+    const bytes = new Uint8Array(30)
+    bytes.set(new TextEncoder().encode('RIFF'), 0)
+    bytes.set(new TextEncoder().encode('WEBP'), 8)
+    bytes.set(new TextEncoder().encode('VP8X'), 12)
+    const view = new DataView(bytes.buffer)
+    view.setUint32(4, bytes.length - 8, true)
+    view.setUint32(16, 10, true)
+    const widthValue = width - 1
+    const heightValue = height - 1
+    bytes[24] = widthValue & 0xff
+    bytes[25] = (widthValue >> 8) & 0xff
+    bytes[26] = (widthValue >> 16) & 0xff
+    bytes[27] = heightValue & 0xff
+    bytes[28] = (heightValue >> 8) & 0xff
+    bytes[29] = (heightValue >> 16) & 0xff
+    return bytes
+  }
+  const bytes = new Uint8Array(kind === 'VP8L' ? 25 : 30)
+  bytes.set(new TextEncoder().encode('RIFF'), 0)
+  bytes.set(new TextEncoder().encode('WEBP'), 8)
+  bytes.set(new TextEncoder().encode(kind), 12)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(4, bytes.length - 8, true)
+  view.setUint32(16, kind === 'VP8L' ? 5 : 10, true)
+  if (kind === 'VP8L') {
+    bytes[20] = 0x2f
+    view.setUint32(21, (width - 1) | ((height - 1) << 14), true)
+  } else {
+    bytes.set([0x9d, 0x01, 0x2a], 23)
+    view.setUint16(26, width, true)
+    view.setUint16(28, height, true)
+  }
+  return bytes
+}
+
+assert.deepEqual(readAvatarDimensions(testPngHeader(640, 480)), { format: 'png', width: 640, height: 480 })
+assert.deepEqual(readAvatarDimensions(testGifHeader(321, 123)), { format: 'gif', width: 321, height: 123 })
+assert.deepEqual(readAvatarDimensions(testJpegHeader(800, 600)), { format: 'jpeg', width: 800, height: 600 })
+assert.deepEqual(readAvatarDimensions(testWebpHeader('VP8X', 1024, 768)), { format: 'webp', width: 1024, height: 768 })
+assert.deepEqual(readAvatarDimensions(testWebpHeader('VP8 ', 800, 600)), { format: 'webp', width: 800, height: 600 })
+assert.deepEqual(readAvatarDimensions(testWebpHeader('VP8L', 400, 300)), { format: 'webp', width: 400, height: 300 })
+assert.equal(readAvatarDimensions(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>')), null)
+
+const originalCreateImageBitmap = globalThis.createImageBitmap
+let avatarDecodeCalls = 0
+let avatarCloseCalls = 0
+globalThis.createImageBitmap = async () => {
+  avatarDecodeCalls += 1
+  return { width: 16, height: 16, close() { avatarCloseCalls += 1 } }
+}
+const fakeAvatarFile = (bytes, name = 'avatar.png', type = 'image/png') => ({
+  name,
+  type,
+  size: bytes.length,
+  async arrayBuffer() {
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  },
+})
+try {
+  await assert.rejects(
+    loadAvatarSource(fakeAvatarFile(testPngHeader(AVATAR_MAX_DIMENSION + 1, 1))),
+    error => error.code === 'avatar-dimensions-too-large',
+  )
+  await assert.rejects(
+    loadAvatarSource(fakeAvatarFile(testGifHeader(65_535, 65_535), 'huge.gif', 'image/gif')),
+    error => error.code === 'avatar-dimensions-too-large',
+  )
+  await assert.rejects(
+    loadAvatarSource(fakeAvatarFile(new TextEncoder().encode('not a supported raster header'))),
+    error => error.code === 'avatar-invalid',
+  )
+  assert.equal(avatarDecodeCalls, 0)
+  const acceptedAvatar = await loadAvatarSource(fakeAvatarFile(testPngHeader(16, 16)))
+  assert.equal(acceptedAvatar.width, 16)
+  assert.equal(acceptedAvatar.height, 16)
+  assert.equal(avatarDecodeCalls, 1)
+  acceptedAvatar.bitmap.close()
+  assert.equal(avatarCloseCalls, 1)
+} finally {
+  if (originalCreateImageBitmap === undefined) delete globalThis.createImageBitmap
+  else globalThis.createImageBitmap = originalCreateImageBitmap
+}
+
+assert.equal(locales.zh['workbench.securityNotice'].includes('不是权限或安全指令'), true)
+assert.equal(locales.en['workbench.aiAssistPrivacy'].includes('fields that are still empty'), true)
+assert.equal(locales.zh['error.ttsTextTooLong'].length > 0, true)
 
 const aliases = parseProfileJson(JSON.stringify({
   角色名字: '莉娅',

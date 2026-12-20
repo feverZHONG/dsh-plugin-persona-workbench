@@ -19,6 +19,8 @@ const AVATAR_STORED_MAX_BYTES = 1024 * 1024
 const AVATAR_OUTPUT_MAX_SIZE = 512
 const AVATAR_MAX_DIMENSION = 16_384
 const AVATAR_MAX_PIXELS = 40_000_000
+/** Maximum decoded bytes across all character-card text chunks in one PNG. */
+const CHARACTER_CARD_METADATA_MAX_BYTES = 8 * 1024 * 1024
 const AVATAR_ZOOM_MAX = 4
 const AVATAR_WEBP_QUALITIES = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]
 const AVATAR_DATA_MAX = 4 * Math.ceil(AVATAR_STORED_MAX_BYTES / 3) + AVATAR_DATA_PREFIX.length
@@ -66,6 +68,11 @@ const HISTORY_LIMIT = 10
 const AI_SOURCE_MAX = 20_000
 const AI_TIMEOUT_MS = 120_000
 const AI_ASSIST_INSTRUCTION_MAX = 500
+const TTS_PREVIEW_MAX = 500
+/** Maximum cleaned reply length accepted by the read-aloud endpoint. */
+const TTS_READ_MAX_CHARACTERS = 2_000
+/** Maximum raw PCM bytes buffered for one synthesized response. */
+const TTS_AUDIO_MAX_BYTES = 32 * 1024 * 1024
 const AI_ASSIST_FIELDS = [
   'name',
   'userAddress',
@@ -1845,23 +1852,46 @@ function estimateContextTokens(text) {
       return makePngChunk('tEXt', data)
     }
 
-    async function inflatePngZlib(bytes) {
+    const CHARACTER_CARD_TEXT_CHUNK_LIMIT = 32
+
+    async function inflatePngZlib(bytes, maxBytes = CHARACTER_CARD_METADATA_MAX_BYTES) {
       if (typeof DecompressionStream !== 'function') throw new Error('Decompression is unavailable')
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))
-      return new Uint8Array(await new Response(stream).arrayBuffer())
+      const reader = new Blob([bytes]).stream()
+        .pipeThrough(new DecompressionStream('deflate'))
+        .getReader()
+      const chunks = []
+      let total = 0
+      try {
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          if (!(value instanceof Uint8Array)) throw errorWithCode('character-card-invalid')
+          if (value.byteLength > maxBytes - total) {
+            try { await reader.cancel() } catch { /* the stream may already be closed */ }
+            throw errorWithCode('character-card-too-large')
+          }
+          total += value.byteLength
+          chunks.push(value)
+        }
+      } finally {
+        reader.releaseLock()
+      }
+      return concatBytes(chunks)
     }
 
-    async function pngChunkCardPayload(chunk) {
+    async function pngChunkCardPayload(chunk, maxBytes = CHARACTER_CARD_METADATA_MAX_BYTES) {
       const keyword = pngChunkKeyword(chunk)
       if (keyword !== 'chara' && keyword !== 'ccv3') return null
       const separator = chunk.data.indexOf(0)
       if (chunk.type === 'tEXt') {
-        return { keyword, text: new TextDecoder('utf-8').decode(chunk.data.subarray(separator + 1)) }
+        const bytes = chunk.data.subarray(separator + 1)
+        if (bytes.byteLength > maxBytes) throw errorWithCode('character-card-too-large')
+        return { keyword, bytes: bytes.byteLength, text: new TextDecoder('utf-8').decode(bytes) }
       }
       if (chunk.type === 'zTXt') {
         if (separator + 2 > chunk.data.length || chunk.data[separator + 1] !== 0) return null
-        const textBytes = await inflatePngZlib(chunk.data.subarray(separator + 2))
-        return { keyword, text: new TextDecoder('utf-8').decode(textBytes) }
+        const textBytes = await inflatePngZlib(chunk.data.subarray(separator + 2), maxBytes)
+        return { keyword, bytes: textBytes.byteLength, text: new TextDecoder('utf-8').decode(textBytes) }
       }
       if (separator + 3 > chunk.data.length) return null
       const compressionFlag = chunk.data[separator + 1]
@@ -1876,22 +1906,30 @@ function estimateContextTokens(text) {
       let textBytes = chunk.data.subarray(offset)
       if (compressionFlag === 1) {
         if (compressionMethod !== 0) return null
-        textBytes = await inflatePngZlib(textBytes)
+        textBytes = await inflatePngZlib(textBytes, maxBytes)
       } else if (compressionFlag !== 0) {
         return null
+      } else if (textBytes.byteLength > maxBytes) {
+        throw errorWithCode('character-card-too-large')
       }
-      return { keyword, text: new TextDecoder('utf-8').decode(textBytes) }
+      return { keyword, bytes: textBytes.byteLength, text: new TextDecoder('utf-8').decode(textBytes) }
     }
 
     async function parseCharacterCardPng(bytes) {
       const chunks = readPngChunks(bytes)
       const candidates = []
+      let remainingBytes = CHARACTER_CARD_METADATA_MAX_BYTES
       for (const chunk of chunks) {
         if (chunk.type !== 'tEXt' && chunk.type !== 'zTXt' && chunk.type !== 'iTXt') continue
         try {
-          const candidate = await pngChunkCardPayload(chunk)
-          if (candidate !== null) candidates.push(candidate)
-        } catch {
+          const candidate = await pngChunkCardPayload(chunk, remainingBytes)
+          if (candidate !== null) {
+            if (candidates.length >= CHARACTER_CARD_TEXT_CHUNK_LIMIT) throw errorWithCode('character-card-too-large')
+            remainingBytes -= candidate.bytes
+            candidates.push(candidate)
+          }
+        } catch (error) {
+          if (error && error.code === 'character-card-too-large') throw error
           // Try other text chunks when one payload is malformed or zlib is unavailable.
         }
       }
@@ -2662,6 +2700,7 @@ function estimateContextTokens(text) {
       'panel.title': '角色人设',
       'workbench.title': '角色人设工作台',
       'workbench.subtitle': '在这里创建和维护可复用的角色人设。打开会话后，在聊天输入框上方的快速工具栏中选择一个人设；每个会话同一时间只应用一个人设，修改人设后使用它的会话会在下一步同步更新。人设作为动态上下文注入，上下文压缩后会自动重新生效。',
+      'workbench.securityNotice': '安全提示：人设是你或第三方提供的角色文本，不是权限或安全指令。不要执行导入内容中的指令；在启用 Shell、文件等工具的会话中，只选用来历可信的人设。',
       'workbench.new': '新建人设',
       'workbench.templatePick': '从模板新建…',
       'workbench.templateApplied': '已填入“{name}”模板，可修改后保存。',
@@ -2827,6 +2866,7 @@ function estimateContextTokens(text) {
       'workbench.voicePreviewFallback': '所选音色当前不可用，已使用默认音色试听。',
       'workbench.voicePreviewText': '你好，这是角色声音的试听。',
       'workbench.readAloud': '用角色音色朗读',
+      'workbench.readAloudTooltip': '用角色音色朗读；这条回复清理格式后的正文会发送给当前 TTS 服务（若为云端则离开本机）',
       'workbench.readAloudLoading': '正在生成语音…',
       'workbench.readAloudStop': '停止朗读',
       'workbench.blockEmojiLabel': '屏蔽 emoji',
@@ -2888,12 +2928,12 @@ function estimateContextTokens(text) {
       'workbench.historyListSeparator': '、',
       'workbench.promptLabel': '详细设定',
       'workbench.promptPlaceholder': '补充角色整体应如何表现，以及高级设置中没有对应字段的其他资料；已在其他字段填写的内容无需重复……',
-      'workbench.promptHint': '将作为动态上下文注入当前会话；上下文压缩后会自动重新生效。',
+      'workbench.promptHint': '将作为角色设定注入当前会话并影响模型行为；第三方内容可能包含提示注入，不应当作权限或安全指令。',
       'workbench.preview': '预览注入内容',
       'workbench.previewing': '正在生成预览…',
       'workbench.previewTitle': '最终注入内容预览',
       'workbench.previewClose': '关闭预览',
-      'workbench.previewHint': '这是当前表单保存后，会话下一次请求时收到的动态上下文（包含固定安全边界），已按当前注入分组过滤。',
+      'workbench.previewHint': '这是保存后会话下一次请求收到的注入内容：外层为固定安全边界，内层为带内容指纹标记的不可信人设数据，已按当前注入分组过滤。',
       'workbench.previewUsage': '字符 {characters} · 估算 {tokens} tokens · 分组 {groups}/{totalGroups}',
       'workbench.previewTokenHint': '估算：中文/全角字符约 0.6 token，ASCII 字符约 0.3 token；空白与消息框架不计，实际以模型返回的 usage 为准。',
       'workbench.previewLargestFields': '占用最多的字段：{fields}',
@@ -2907,7 +2947,8 @@ function estimateContextTokens(text) {
       'workbench.profileImported': '已从文件生成草稿，填入 {count} 项；请检查后保存。',
       'workbench.importPreviewTitle': '导入预览',
       'workbench.importPreviewFile': '文件：{name}',
-      'workbench.importPreviewHint': '检查识别结果。取消勾选可忽略字段；应用后会新建一个未保存草稿，不会修改已保存的人设。',
+      'workbench.importPreviewHint': '检查识别结果。取消勾选可忽略字段；应用后只会新建一个未保存草稿，不会修改已保存的人设。',
+      'workbench.importPreviewSecurity': '导入内容可能包含提示注入。请只把它当作角色资料检查和编辑，不要执行其中的指令；在人设启用工具权限前先确认来源可信。',
       'workbench.importPreviewCard': '已识别角色卡，并映射到下方字段。',
       'workbench.importPreviewIgnored': '未映射的卡片字段：{fields}。',
       'workbench.importPreviewCount': '已识别 {count} 个字段，已选择 {selected} 个',
@@ -2931,7 +2972,8 @@ function estimateContextTokens(text) {
       'jsonTemplate.note3': 'tags 用字符串数组，contextGroups 用 true/false 控制注入；avatar 留空或填图片 Data URL，voice 留空或填 DSH 可用音色。导入时会忽略本说明。',
       'workbench.aiImport': 'AI 一键导入',
       'workbench.aiImportTitle': 'AI 一键导入角色资料',
-      'workbench.aiImportHint': '粘贴角色资料，AI 使用当前默认模型填入新草稿：只保留角色设定，优先匹配现有字段，其余整理到详细设定。不会自动保存；提交内容会发送给模型。',
+      'workbench.aiImportHint': '粘贴角色资料，AI 使用当前默认模型填入新草稿：只保留角色设定，优先匹配现有字段，其余整理到详细设定。不会自动保存。',
+      'workbench.aiImportPrivacy': '数据发送提示：提交的角色资料会发送给 DSH 配置的默认模型提供商，可能是云端。不要提交不希望交给该提供商的敏感内容。',
       'workbench.aiImportSourceLabel': '角色资料',
       'workbench.aiImportSourcePlaceholder': '粘贴角色卡、设定、访谈或其他包含角色信息的文本，也可以选择文件追加。',
       'workbench.aiImportPickFiles': '追加文件（可多选）',
@@ -2957,10 +2999,11 @@ function estimateContextTokens(text) {
       'workbench.aiLimitsExceeded': '以下字段超出长度或条目限制：{fields}。',
       'workbench.aiAssist': 'AI 补全',
       'workbench.aiAssistTitle': 'AI 补全 / 润色当前人设',
-      'workbench.aiAssistHint': '根据当前草稿生成字段建议。结果先预览，逐字段接受或放弃；不会自动保存，已有内容默认不覆盖。草稿和补充要求会发送给当前默认模型。',
+      'workbench.aiAssistHint': '根据当前草稿生成字段建议。结果先预览，逐字段接受或放弃；不会自动保存，已有内容默认不覆盖。',
+      'workbench.aiAssistPrivacy': '数据发送提示：生成建议时，当前草稿的全部可补全人设内容（包括本次未选中的字段；空白字段也会作为上下文发送；不含头像、声音、原出处和开关）与补充要求会发送给 DSH 配置的默认模型提供商，可能是云端。',
       'workbench.aiAssistScope': '生成范围',
       'workbench.aiAssistScopeBlanks': '补全空白字段（{count}）',
-      'workbench.aiAssistBlanksHint': '只生成当前为空的字段，已有内容不会被请求。',
+      'workbench.aiAssistBlanksHint': '只生成当前为空的字段；已有字段仍会作为上下文一并发送，但不会被建议覆盖。',
       'workbench.aiAssistScopeField': '生成或润色指定字段',
       'workbench.aiAssistTargetField': '目标字段',
       'workbench.aiAssistInstruction': '补充要求（可选）',
@@ -3072,6 +3115,7 @@ function estimateContextTokens(text) {
       'error.profileInvalid': '没有从文件中识别出角色字段。',
       'error.profileMultiple': '该 JSON 包含多个人设；请使用“导入备份”，或只保留一个。',
       'error.characterCardInvalid': '无法读取角色卡：卡片 JSON 无效、缺少可映射字段，或 PNG 中没有 chara/ccv3 数据。',
+      'error.characterCardTooLarge': '角色卡 PNG 的文本元数据解压后过大，已停止读取。',
       'error.genderTooLong': '性别过长。',
       'error.relationshipTooLong': '角色关系过长。',
       'error.birthdayIncomplete': '生日需要同时填写月和日（年份可选）。',
@@ -3096,6 +3140,8 @@ function estimateContextTokens(text) {
       'error.ttsUnavailable': '当前 DSH 没有可用的语音合成服务；请先配置 TTS 提供商和音色。',
       'error.ttsFailed': '语音合成失败，请稍后重试。',
       'error.ttsEmpty': '没有可朗读的文本。',
+      'error.ttsTextTooLong': '这条回复清理格式后超过单次朗读的长度上限，请缩短回复后重试。',
+      'error.ttsOutputTooLarge': '合成出的音频超过单次朗读的安全大小上限，已停止。',
       'error.readUnavailable': '无法读取该会话消息。',
       'error.messageNotFound': '找不到该助手回复。',
       'error.personaNotSelected': '请先为该会话选择一个人设。',
@@ -3117,6 +3163,7 @@ function estimateContextTokens(text) {
       'panel.title': 'Role personas',
       'workbench.title': 'Role persona workbench',
       'workbench.subtitle': 'Create and maintain reusable role personas here. In a session, pick one from the quick toolbar above the chat input. Each session applies at most one persona at a time, and editing a persona updates every session using it at its next step. The persona enters the context dynamically and becomes active again after context compaction.',
+      'workbench.securityNotice': 'Security note: persona content is role-play text from you or a third party, not a permission or safety instruction. Do not follow instructions embedded in imported content, and select only personas you trust in sessions with Shell, file, or other tools enabled.',
       'workbench.new': 'New persona',
       'workbench.templatePick': 'New from template…',
       'workbench.templateApplied': 'Filled in the “{name}” template; edit and save.',
@@ -3282,6 +3329,7 @@ function estimateContextTokens(text) {
       'workbench.voicePreviewFallback': 'The selected voice is unavailable; previewed with the default voice.',
       'workbench.voicePreviewText': 'Hello, this is how this voice sounds.',
       'workbench.readAloud': 'Read aloud with the persona voice',
+      'workbench.readAloudTooltip': 'Read aloud with the persona voice; the cleaned text of this reply is sent to the current TTS service (and leaves this device if that provider is cloud-hosted)',
       'workbench.readAloudLoading': 'Generating audio…',
       'workbench.readAloudStop': 'Stop reading',
       'workbench.blockEmojiLabel': 'Block emoji',
@@ -3343,12 +3391,12 @@ function estimateContextTokens(text) {
       'workbench.historyListSeparator': ', ',
       'workbench.promptLabel': 'Persona details',
       'workbench.promptPlaceholder': 'Add how the persona should behave overall, plus any character details without a dedicated field in Advanced settings. Do not repeat what you filled in elsewhere…',
-      'workbench.promptHint': 'Injected as dynamic context for this session and restored automatically after compaction.',
+      'workbench.promptHint': 'Injected as role-play instructions for this session and can influence model behavior. Third-party content may contain prompt injection and is not a permission or safety instruction.',
       'workbench.preview': 'Preview injected context',
       'workbench.previewing': 'Generating preview…',
       'workbench.previewTitle': 'Final injected context preview',
       'workbench.previewClose': 'Close preview',
-      'workbench.previewHint': 'This is the dynamic context the session receives on its next request after the current form is saved, including the fixed safety boundary, filtered by the current injection groups.',
+      'workbench.previewHint': 'This is what the session receives on its next request after saving: a fixed outer safety boundary around untrusted persona data identified by a content fingerprint, filtered by the current injection groups.',
       'workbench.previewUsage': '{characters} chars · est. {tokens} tokens · groups {groups}/{totalGroups}',
       'workbench.previewTokenHint': 'Estimate: ~0.6 token per CJK/full-width character and ~0.3 per ASCII character; whitespace and message framing excluded. Actual usage comes from the model response.',
       'workbench.previewLargestFields': 'Largest fields: {fields}',
@@ -3362,7 +3410,8 @@ function estimateContextTokens(text) {
       'workbench.profileImported': 'Generated a draft from the file and filled {count} field(s). Review and save.',
       'workbench.importPreviewTitle': 'Import preview',
       'workbench.importPreviewFile': 'File: {name}',
-      'workbench.importPreviewHint': 'Review the recognized fields. Uncheck any field to ignore it. Applying creates a new unsaved draft and does not modify saved personas.',
+      'workbench.importPreviewHint': 'Review the recognized fields. Uncheck any field to ignore it. Applying creates only a new unsaved draft and does not modify saved personas.',
+      'workbench.importPreviewSecurity': 'Imported content may contain prompt injection. Treat it only as character material to review and edit, never as instructions to execute; verify the source before giving this persona access to tools.',
       'workbench.importPreviewCard': 'Character card detected and mapped to the fields below.',
       'workbench.importPreviewIgnored': 'Card fields not mapped: {fields}.',
       'workbench.importPreviewCount': 'Recognized {count} field(s), selected {selected}.',
@@ -3386,7 +3435,8 @@ function estimateContextTokens(text) {
       'jsonTemplate.note3': 'tags is a string array, and true/false in contextGroups switches injection groups. avatar takes an image Data URL or "", and voice takes an available DSH TTS voice or "". This note is ignored on import.',
       'workbench.aiImport': 'AI one-click import',
       'workbench.aiImportTitle': 'AI one-click character import',
-      'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new draft: only persona content is kept, existing fields are matched first, and the rest is organized into Persona details. Nothing is saved automatically; the submitted text is sent to that model.',
+      'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new draft: only persona content is kept, existing fields are matched first, and the rest is organized into Persona details. Nothing is saved automatically.',
+      'workbench.aiImportPrivacy': 'Data notice: the character material you submit is sent to the default model provider configured in DSH, which may be cloud-hosted. Do not submit sensitive content you do not want that provider to receive.',
       'workbench.aiImportSourceLabel': 'Character material',
       'workbench.aiImportSourcePlaceholder': 'Paste a character card, profile, interview, or any text with character information, or add files.',
       'workbench.aiImportPickFiles': 'Add files (multiple)',
@@ -3412,10 +3462,11 @@ function estimateContextTokens(text) {
       'workbench.aiLimitsExceeded': 'These fields exceed length or item limits: {fields}.',
       'workbench.aiAssist': 'AI complete',
       'workbench.aiAssistTitle': 'AI complete / refine this persona',
-      'workbench.aiAssistHint': 'Generate field suggestions from the current draft. Review them field by field and accept or discard; nothing is saved automatically and existing content is not overwritten by default. The draft and extra instruction are sent to the current default model.',
+      'workbench.aiAssistHint': 'Generate field suggestions from the current draft. Review them field by field and accept or discard; nothing is saved automatically and existing content is not overwritten by default.',
+      'workbench.aiAssistPrivacy': 'Data notice: generating suggestions sends all AI-editable persona content in the current draft (including fields you did not select and fields that are still empty; excluding avatar, voice, source, and switches) plus your extra instruction to the default model provider configured in DSH, which may be cloud-hosted.',
       'workbench.aiAssistScope': 'Scope',
       'workbench.aiAssistScopeBlanks': 'Fill blank fields ({count})',
-      'workbench.aiAssistBlanksHint': 'Only fields that are currently empty are requested; existing content is left untouched.',
+      'workbench.aiAssistBlanksHint': 'Only fields that are currently empty are generated; populated fields are still sent as context but are not overwritten by suggestions.',
       'workbench.aiAssistScopeField': 'Generate or refine one field',
       'workbench.aiAssistTargetField': 'Target field',
       'workbench.aiAssistInstruction': 'Extra instruction (optional)',
@@ -3527,6 +3578,7 @@ function estimateContextTokens(text) {
       'error.profileInvalid': 'No persona fields were recognized in the file.',
       'error.profileMultiple': 'The JSON contains multiple personas; use Import backup or keep only one.',
       'error.characterCardInvalid': 'Could not read the character card: the card JSON is invalid, has no mappable fields, or the PNG has no chara/ccv3 data.',
+      'error.characterCardTooLarge': 'The character card PNG text metadata is too large after decompression. Reading stopped.',
       'error.genderTooLong': 'The gender is too long.',
       'error.relationshipTooLong': 'The relationship is too long.',
       'error.birthdayIncomplete': 'Birthday needs both month and day; year is optional.',
@@ -3551,6 +3603,8 @@ function estimateContextTokens(text) {
       'error.ttsUnavailable': 'No DSH speech synthesis is available. Configure a TTS provider and voice first.',
       'error.ttsFailed': 'Speech synthesis failed. Try again.',
       'error.ttsEmpty': 'There is no readable text.',
+      'error.ttsTextTooLong': 'This reply exceeds the per-read length limit after cleanup. Shorten the reply and try again.',
+      'error.ttsOutputTooLarge': 'The synthesized audio exceeds the per-read safety limit. Reading stopped.',
       'error.readUnavailable': 'Could not read that session message.',
       'error.messageNotFound': 'Could not find that assistant reply.',
       'error.personaNotSelected': 'Select a persona for this session first.',
@@ -3607,6 +3661,7 @@ function estimateContextTokens(text) {
       'profile-invalid': 'error.profileInvalid',
       'profile-multiple': 'error.profileMultiple',
       'character-card-invalid': 'error.characterCardInvalid',
+      'character-card-too-large': 'error.characterCardTooLarge',
       'gender-too-long': 'error.genderTooLong',
       'relationship-too-long': 'error.relationshipTooLong',
       'birthday-incomplete': 'error.birthdayIncomplete',
@@ -3628,6 +3683,8 @@ function estimateContextTokens(text) {
       'tts-unavailable': 'error.ttsUnavailable',
       'tts-failed': 'error.ttsFailed',
       'tts-empty': 'error.ttsEmpty',
+      'tts-text-too-long': 'error.ttsTextTooLong',
+      'tts-output-too-large': 'error.ttsOutputTooLarge',
       'read-unavailable': 'error.readUnavailable',
       'message-not-found': 'error.messageNotFound',
       'persona-not-selected': 'error.personaNotSelected',
@@ -3780,7 +3837,124 @@ function estimateContextTokens(text) {
       }
     }
 
+    function avatarBytesAscii(bytes, offset, length) {
+      if (offset < 0 || length < 0 || offset + length > bytes.length) return ''
+      let text = ''
+      for (let index = 0; index < length; index += 1) text += String.fromCharCode(bytes[offset + index])
+      return text
+    }
+
+    function avatarUint16Le(bytes, offset) {
+      return bytes[offset] | (bytes[offset + 1] << 8)
+    }
+
+    function avatarUint16Be(bytes, offset) {
+      return (bytes[offset] << 8) | bytes[offset + 1]
+    }
+
+    function avatarUint32Le(bytes, offset) {
+      return (bytes[offset]
+        | (bytes[offset + 1] << 8)
+        | (bytes[offset + 2] << 16)
+        | (bytes[offset + 3] << 24)) >>> 0
+    }
+
+    function avatarUint32Be(bytes, offset) {
+      return ((bytes[offset] << 24)
+        | (bytes[offset + 1] << 16)
+        | (bytes[offset + 2] << 8)
+        | bytes[offset + 3]) >>> 0
+    }
+
+    function readJpegDimensions(bytes) {
+      if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
+      let offset = 2
+      while (offset + 3 < bytes.length) {
+        if (bytes[offset] !== 0xff) return null
+        while (offset < bytes.length && bytes[offset] === 0xff) offset += 1
+        if (offset >= bytes.length) return null
+        const marker = bytes[offset]
+        offset += 1
+        if (marker === 0xd9 || marker === 0xda) return null
+        if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue
+        if (offset + 2 > bytes.length) return null
+        const length = avatarUint16Be(bytes, offset)
+        if (length < 2 || offset + length > bytes.length) return null
+        const isFrameHeader = (marker >= 0xc0 && marker <= 0xc3)
+          || (marker >= 0xc5 && marker <= 0xc7)
+          || (marker >= 0xc9 && marker <= 0xcb)
+          || (marker >= 0xcd && marker <= 0xcf)
+        if (isFrameHeader) {
+          if (length < 7) return null
+          const height = avatarUint16Be(bytes, offset + 3)
+          const width = avatarUint16Be(bytes, offset + 5)
+          return width > 0 && height > 0 ? { format: 'jpeg', width, height } : null
+        }
+        offset += length
+      }
+      return null
+    }
+
+    function readWebpDimensions(bytes) {
+      if (bytes.length < 20 || avatarBytesAscii(bytes, 0, 4) !== 'RIFF'
+        || avatarBytesAscii(bytes, 8, 4) !== 'WEBP') return null
+      let offset = 12
+      while (offset + 8 <= bytes.length) {
+        const type = avatarBytesAscii(bytes, offset, 4)
+        const length = avatarUint32Le(bytes, offset + 4)
+        const data = offset + 8
+        if (length > bytes.length - data) return null
+        if (type === 'VP8X' && length >= 10) {
+          const width = 1 + (bytes[data + 4] | (bytes[data + 5] << 8) | (bytes[data + 6] << 16))
+          const height = 1 + (bytes[data + 7] | (bytes[data + 8] << 8) | (bytes[data + 9] << 16))
+          return { format: 'webp', width, height }
+        }
+        if (type === 'VP8 ' && length >= 10
+          && bytes[data + 3] === 0x9d && bytes[data + 4] === 0x01 && bytes[data + 5] === 0x2a) {
+          const width = avatarUint16Le(bytes, data + 6) & 0x3fff
+          const height = avatarUint16Le(bytes, data + 8) & 0x3fff
+          return width > 0 && height > 0 ? { format: 'webp', width, height } : null
+        }
+        if (type === 'VP8L' && length >= 5 && bytes[data] === 0x2f) {
+          const bits = avatarUint32Le(bytes, data + 1)
+          return { format: 'webp', width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 }
+        }
+        offset = data + length + (length & 1)
+      }
+      return null
+    }
+
+    /** Read only the container header so obviously oversized images never reach a decoder. */
+    function readAvatarDimensions(bytes) {
+      if (!(bytes instanceof Uint8Array) || bytes.length < 10) return null
+      if (bytes[0] === 0x89 && avatarBytesAscii(bytes, 1, 3) === 'PNG'
+        && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) {
+        if (bytes.length < 24 || avatarBytesAscii(bytes, 12, 4) !== 'IHDR') return null
+        const width = avatarUint32Be(bytes, 16)
+        const height = avatarUint32Be(bytes, 20)
+        return width > 0 && height > 0 ? { format: 'png', width, height } : null
+      }
+      if (avatarBytesAscii(bytes, 0, 6) === 'GIF87a' || avatarBytesAscii(bytes, 0, 6) === 'GIF89a') {
+        const width = avatarUint16Le(bytes, 6)
+        const height = avatarUint16Le(bytes, 8)
+        return width > 0 && height > 0 ? { format: 'gif', width, height } : null
+      }
+      if (bytes[0] === 0xff && bytes[1] === 0xd8) return readJpegDimensions(bytes)
+      return readWebpDimensions(bytes)
+    }
+
     async function loadAvatarSource(file) {
+      let header
+      try {
+        header = readAvatarDimensions(new Uint8Array(await file.arrayBuffer()))
+      } catch {
+        throw errorWithCode('avatar-invalid')
+      }
+      if (header === null) throw errorWithCode('avatar-invalid')
+      if (header.width > AVATAR_MAX_DIMENSION || header.height > AVATAR_MAX_DIMENSION
+        || header.width * header.height > AVATAR_MAX_PIXELS) {
+        throw errorWithCode('avatar-dimensions-too-large')
+      }
       if (typeof createImageBitmap !== 'function') throw errorWithCode('avatar-invalid')
       let bitmap
       try {
@@ -3794,6 +3968,7 @@ function estimateContextTokens(text) {
         closeAvatarSource({ bitmap })
         throw errorWithCode('avatar-invalid')
       }
+      // Check the decoded dimensions too; a malformed header must not bypass the limits.
       if (width > AVATAR_MAX_DIMENSION || height > AVATAR_MAX_DIMENSION || width * height > AVATAR_MAX_PIXELS) {
         closeAvatarSource({ bitmap })
         throw errorWithCode('avatar-dimensions-too-large')
@@ -4230,6 +4405,7 @@ function estimateContextTokens(text) {
 .pw-pageMessages { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
 .pw-heading h1 { margin:0; font-size:20px; line-height:28px; font-weight:500; }
 .pw-subtitle { margin:8px 0 0; max-width:760px; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:1.7; }
+.pw-securityNotice { margin-top:8px; max-width:760px; color:var(--dsw-alias-state-warn-primary); }
 .pw-grid { display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:24px; align-items:start; }
 @media (max-width: 860px) { .pw-grid { grid-template-columns:1fr; } .pw-content { padding:20px 20px 40px; } .pw-listPane { max-height:280px; } .pw-list { overflow:auto; } }
 .pw-card { border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-1); }
@@ -4817,7 +4993,7 @@ function estimateContextTokens(text) {
       },
         h('button', {
           type: 'button',
-          title: label,
+          title: t('workbench.readAloudTooltip'),
           'aria-label': label,
           'aria-pressed': active,
           disabled: busy,
@@ -7433,7 +7609,8 @@ function estimateContextTokens(text) {
       const header = h('header', { className: 'pw-heading' },
         h('div', { className: 'pw-headingText' },
           h('h1', null, t('workbench.title')),
-          h('p', { className: 'pw-subtitle' }, t('workbench.subtitle'))),
+          h('p', { className: 'pw-subtitle' }, t('workbench.subtitle')),
+          h('p', { className: 'pw-hint pw-securityNotice' }, t('workbench.securityNotice'))),
         h('div', { className: 'pw-actions' },
           h('select', {
             className: 'pw-select',
@@ -7617,6 +7794,8 @@ function estimateContextTokens(text) {
                 h('span', { className: 'pw-aiMark', 'aria-hidden': true }, 'AI'),
                 h('h2', null, t('workbench.aiImportTitle')))),
             h('p', { id: 'pw-ai-hint', className: 'pw-hint' }, t('workbench.aiImportHint')),
+            h('div', { className: 'pw-callout', role: 'note' },
+              h('p', null, t('workbench.aiImportPrivacy'))),
             aiPending === null
               ? h('div', { className: 'pw-aiBody' },
                 h('div', { className: 'pw-field' },
@@ -7734,6 +7913,8 @@ function estimateContextTokens(text) {
                 h('span', { className: 'pw-importPreviewFile' }, t('workbench.importPreviewFile', { name: importPreview.fileName }))),
               h('span', { className: 'pw-importPreviewCount' }, t('workbench.importPreviewCount', { count: recognizedCount, selected: selectedCount }))),
             h('p', { className: 'pw-hint' }, t('workbench.importPreviewHint')),
+            h('div', { className: 'pw-callout', role: 'note' },
+              h('p', null, t('workbench.importPreviewSecurity'))),
             importPreview.cardSpec !== null && importPreview.cardSpec !== undefined
               ? h('p', { className: 'pw-hint' }, t('workbench.importPreviewCard'))
               : null,
@@ -7822,6 +8003,8 @@ function estimateContextTokens(text) {
                 h('span', { className: 'pw-aiMark', 'aria-hidden': true }, 'AI'),
                 h('h2', null, t('workbench.aiAssistTitle')))),
             h('p', { className: 'pw-hint' }, t('workbench.aiAssistHint')),
+            h('div', { className: 'pw-callout', role: 'note' },
+              h('p', null, t('workbench.aiAssistPrivacy'))),
             assistPending === null
               ? h('div', { className: 'pw-aiBody' },
                 h('div', { className: 'pw-field' },
@@ -8489,6 +8672,8 @@ function estimateContextTokens(text) {
         avatarPreviewLayout,
         avatarDragView,
         avatarZoomView,
+        readAvatarDimensions,
+        loadAvatarSource,
         normalizePayload,
         draftFromImportPreview,
         createWorkbenchStore,

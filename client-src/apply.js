@@ -152,6 +152,8 @@
         avatarPreviewLayout,
         avatarDragView,
         avatarZoomView,
+        readAvatarDimensions,
+        loadAvatarSource,
         normalizePayload,
         draftFromImportPreview,
         createWorkbenchStore,

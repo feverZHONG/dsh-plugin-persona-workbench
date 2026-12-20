@@ -186,23 +186,46 @@
       return makePngChunk('tEXt', data)
     }
 
-    async function inflatePngZlib(bytes) {
+    const CHARACTER_CARD_TEXT_CHUNK_LIMIT = 32
+
+    async function inflatePngZlib(bytes, maxBytes = CHARACTER_CARD_METADATA_MAX_BYTES) {
       if (typeof DecompressionStream !== 'function') throw new Error('Decompression is unavailable')
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))
-      return new Uint8Array(await new Response(stream).arrayBuffer())
+      const reader = new Blob([bytes]).stream()
+        .pipeThrough(new DecompressionStream('deflate'))
+        .getReader()
+      const chunks = []
+      let total = 0
+      try {
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          if (!(value instanceof Uint8Array)) throw errorWithCode('character-card-invalid')
+          if (value.byteLength > maxBytes - total) {
+            try { await reader.cancel() } catch { /* the stream may already be closed */ }
+            throw errorWithCode('character-card-too-large')
+          }
+          total += value.byteLength
+          chunks.push(value)
+        }
+      } finally {
+        reader.releaseLock()
+      }
+      return concatBytes(chunks)
     }
 
-    async function pngChunkCardPayload(chunk) {
+    async function pngChunkCardPayload(chunk, maxBytes = CHARACTER_CARD_METADATA_MAX_BYTES) {
       const keyword = pngChunkKeyword(chunk)
       if (keyword !== 'chara' && keyword !== 'ccv3') return null
       const separator = chunk.data.indexOf(0)
       if (chunk.type === 'tEXt') {
-        return { keyword, text: new TextDecoder('utf-8').decode(chunk.data.subarray(separator + 1)) }
+        const bytes = chunk.data.subarray(separator + 1)
+        if (bytes.byteLength > maxBytes) throw errorWithCode('character-card-too-large')
+        return { keyword, bytes: bytes.byteLength, text: new TextDecoder('utf-8').decode(bytes) }
       }
       if (chunk.type === 'zTXt') {
         if (separator + 2 > chunk.data.length || chunk.data[separator + 1] !== 0) return null
-        const textBytes = await inflatePngZlib(chunk.data.subarray(separator + 2))
-        return { keyword, text: new TextDecoder('utf-8').decode(textBytes) }
+        const textBytes = await inflatePngZlib(chunk.data.subarray(separator + 2), maxBytes)
+        return { keyword, bytes: textBytes.byteLength, text: new TextDecoder('utf-8').decode(textBytes) }
       }
       if (separator + 3 > chunk.data.length) return null
       const compressionFlag = chunk.data[separator + 1]
@@ -217,22 +240,30 @@
       let textBytes = chunk.data.subarray(offset)
       if (compressionFlag === 1) {
         if (compressionMethod !== 0) return null
-        textBytes = await inflatePngZlib(textBytes)
+        textBytes = await inflatePngZlib(textBytes, maxBytes)
       } else if (compressionFlag !== 0) {
         return null
+      } else if (textBytes.byteLength > maxBytes) {
+        throw errorWithCode('character-card-too-large')
       }
-      return { keyword, text: new TextDecoder('utf-8').decode(textBytes) }
+      return { keyword, bytes: textBytes.byteLength, text: new TextDecoder('utf-8').decode(textBytes) }
     }
 
     async function parseCharacterCardPng(bytes) {
       const chunks = readPngChunks(bytes)
       const candidates = []
+      let remainingBytes = CHARACTER_CARD_METADATA_MAX_BYTES
       for (const chunk of chunks) {
         if (chunk.type !== 'tEXt' && chunk.type !== 'zTXt' && chunk.type !== 'iTXt') continue
         try {
-          const candidate = await pngChunkCardPayload(chunk)
-          if (candidate !== null) candidates.push(candidate)
-        } catch {
+          const candidate = await pngChunkCardPayload(chunk, remainingBytes)
+          if (candidate !== null) {
+            if (candidates.length >= CHARACTER_CARD_TEXT_CHUNK_LIMIT) throw errorWithCode('character-card-too-large')
+            remainingBytes -= candidate.bytes
+            candidates.push(candidate)
+          }
+        } catch (error) {
+          if (error && error.code === 'character-card-too-large') throw error
           // Try other text chunks when one payload is malformed or zlib is unavailable.
         }
       }
