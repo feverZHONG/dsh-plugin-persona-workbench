@@ -276,8 +276,10 @@
       const [error, setError] = useState(null)
       const [notice, setNotice] = useState(null)
       const speech = usePersonaSpeechState()
+      const nativeActive = usePersonaNativeSpeechState()
       const key = `persona-voice-preview:${voice}`
       const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
+      const blocked = nativeActive && !active
 
       useEffect(() => {
         setError(null)
@@ -292,7 +294,11 @@
           personaSpeechStop()
           return
         }
-        if (busy || disabled || voice.trim().length === 0) return
+        if (busy || blocked || disabled || voice.trim().length === 0) return
+        if (personaNativeSpeechActive()) {
+          setError(errorWithCode('read-aloud-busy'))
+          return
+        }
         personaSpeechUnlock()
         const request = personaSpeechStartRequest()
         setBusy(true)
@@ -321,7 +327,8 @@
         h('button', {
           type: 'button',
           className: 'pw-btn',
-          disabled: busy || (!active && (disabled || voice.trim().length === 0)),
+          disabled: busy || blocked || (!active && (disabled || voice.trim().length === 0)),
+          title: blocked ? t('workbench.nativeReadAloudBusy') : undefined,
           'aria-pressed': active,
           onClick: () => { void onClick() },
         }, busy
@@ -329,6 +336,7 @@
           : active
             ? t('workbench.voicePreviewStop')
             : t('workbench.voicePreview')),
+        blocked ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.nativeReadAloudBusy')) : null,
         error !== null ? h('p', { className: 'pw-hint', role: 'alert' }, describeError(error, t)) : null,
         notice !== null ? h('p', { className: 'pw-hint', role: 'status' }, notice) : null)
     }
@@ -338,6 +346,7 @@
       const [busy, setBusy] = useState(false)
       const [error, setError] = useState(null)
       const speech = usePersonaSpeechState()
+      const nativeActive = usePersonaNativeSpeechState()
       const tts = usePersonaTtsStatus()
       const hasVoice = usePersonaWorkbench(state => {
         const id = state.selections[sessionId]
@@ -347,6 +356,7 @@
       })
       const key = `persona-message:${sessionId}:${messageId}`
       const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
+      const blocked = nativeActive && !active
 
       useEffect(() => {
         if (active && (!tts.available || !hasVoice)) personaSpeechStop()
@@ -364,7 +374,11 @@
           personaSpeechStop()
           return
         }
-        if (busy) return
+        if (busy || blocked) return
+        if (personaNativeSpeechActive()) {
+          setError(errorWithCode('read-aloud-busy'))
+          return
+        }
         personaSpeechUnlock()
         const request = personaSpeechStartRequest()
         setBusy(true)
@@ -391,10 +405,10 @@
       },
         h('button', {
           type: 'button',
-          title: t('workbench.readAloudTooltip'),
-          'aria-label': label,
+          title: blocked ? t('workbench.nativeReadAloudBusy') : t('workbench.readAloudTooltip'),
+          'aria-label': blocked ? t('workbench.nativeReadAloudBusy') : label,
           'aria-pressed': active,
-          disabled: busy,
+          disabled: busy || blocked,
           onClick: () => { void onClick() },
           style: {
             display: 'inline-flex',
@@ -407,8 +421,8 @@
             borderRadius: '6px',
             background: 'transparent',
             color: active ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-label-secondary)',
-            cursor: busy ? 'wait' : 'pointer',
-            opacity: busy ? 0.5 : 1,
+            cursor: busy ? 'wait' : blocked ? 'not-allowed' : 'pointer',
+            opacity: busy || blocked ? 0.5 : 1,
           },
         }, active
           ? h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': true },

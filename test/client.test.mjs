@@ -56,6 +56,15 @@ const {
   parseCardExampleDialogues,
   crc32,
   requestPersonaSpeech,
+  personaNativeSpeechActive,
+  personaNativeSpeechGetSnapshot,
+  personaNativeSpeechWatch,
+  personaSpeechGetSnapshot,
+  personaSpeechPlay,
+  personaSpeechStartRequest,
+  personaSpeechFinishRequest,
+  personaSpeechStop,
+  personaSpeechClose,
   historyDraftFromEntry,
   historyDiff,
   personaOptionLabel,
@@ -1317,6 +1326,135 @@ try {
   )
 } finally {
   globalThis.fetch = originalSpeechFetch
+}
+
+// Persona playback observes DSH's built-in speech controls and yields while they are active.
+const nativeSpeechSelector = '[data-read-aloud="loading"], [data-read-aloud="playing"]'
+assert.equal(personaNativeSpeechActive({ querySelector: () => null }), false)
+assert.equal(personaNativeSpeechActive({ querySelector: selector => selector === nativeSpeechSelector ? {} : null }), true)
+assert.equal(personaNativeSpeechActive(null), false)
+assert.equal(personaNativeSpeechActive({ querySelector() { throw new Error('unavailable') } }), false)
+
+const originalSpeechDocument = globalThis.document
+const originalMutationObserver = globalThis.MutationObserver
+const originalAudioContext = globalThis.AudioContext
+const nativeSpeechRoot = {}
+let nativeSpeechActive = false
+let nativeSpeechMutation = null
+let nativeSpeechObserved = null
+let nativeSpeechDisconnects = 0
+let releaseSpeechDecode = null
+let speechSourceStarts = 0
+let speechSourceStops = 0
+let speechAudioContexts = 0
+let speechDecodes = 0
+let stopWatchingNativeSpeech = null
+
+globalThis.document = {
+  body: nativeSpeechRoot,
+  documentElement: nativeSpeechRoot,
+  querySelector: () => nativeSpeechActive ? {} : null,
+}
+globalThis.MutationObserver = class {
+  constructor(callback) { nativeSpeechMutation = callback }
+  observe(target, options) {
+    assert.equal(target, nativeSpeechRoot)
+    nativeSpeechObserved = options
+  }
+  disconnect() { nativeSpeechDisconnects += 1 }
+}
+globalThis.AudioContext = class {
+  constructor() {
+    this.state = 'running'
+    this.destination = {}
+    speechAudioContexts += 1
+  }
+  resume() { return Promise.resolve() }
+  close() { return Promise.resolve() }
+  decodeAudioData() {
+    speechDecodes += 1
+    return new Promise(resolve => { releaseSpeechDecode = resolve })
+  }
+  createBufferSource() {
+    return {
+      buffer: null,
+      onended: null,
+      connect() {},
+      disconnect() {},
+      start() { speechSourceStarts += 1 },
+      stop() { speechSourceStops += 1 },
+    }
+  }
+}
+try {
+  stopWatchingNativeSpeech = personaNativeSpeechWatch()
+  assert.equal(personaNativeSpeechGetSnapshot(), false)
+  assert.deepEqual(nativeSpeechObserved, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['data-read-aloud'],
+  })
+
+  const pending = personaSpeechStartRequest()
+  nativeSpeechActive = true
+  nativeSpeechMutation()
+  assert.equal(personaNativeSpeechGetSnapshot(), true)
+  assert.equal(pending.signal.aborted, true)
+  assert.deepEqual(personaSpeechGetSnapshot(), { key: null, phase: 'idle' })
+  personaSpeechFinishRequest(pending.sequence)
+
+  nativeSpeechActive = false
+  nativeSpeechMutation()
+  assert.equal(personaNativeSpeechGetSnapshot(), false)
+  assert.deepEqual(personaSpeechGetSnapshot(), { key: null, phase: 'idle' })
+
+  const decoding = personaSpeechPlay('preview:decoding', 'AAAA')
+  assert.deepEqual(personaSpeechGetSnapshot(), { key: 'preview:decoding', phase: 'loading' })
+  nativeSpeechActive = true
+  nativeSpeechMutation()
+  releaseSpeechDecode({})
+  assert.equal(await decoding, false)
+  assert.equal(speechDecodes, 1)
+  assert.equal(speechSourceStarts, 0)
+  assert.deepEqual(personaSpeechGetSnapshot(), { key: null, phase: 'idle' })
+
+  nativeSpeechActive = false
+  nativeSpeechMutation()
+  const playing = personaSpeechPlay('preview:playing', 'AAAA')
+  releaseSpeechDecode({})
+  assert.equal(await playing, true)
+  assert.equal(speechSourceStarts, 1)
+  assert.deepEqual(personaSpeechGetSnapshot(), { key: 'preview:playing', phase: 'playing' })
+
+  nativeSpeechActive = true
+  nativeSpeechMutation()
+  assert.equal(speechSourceStops, 1)
+  assert.deepEqual(personaSpeechGetSnapshot(), { key: null, phase: 'idle' })
+  nativeSpeechActive = false
+  nativeSpeechMutation()
+  assert.equal(speechSourceStarts, 1, 'native speech ending does not replay persona audio')
+  assert.deepEqual(personaSpeechGetSnapshot(), { key: null, phase: 'idle' })
+
+  nativeSpeechActive = true
+  nativeSpeechMutation()
+  const decodesBeforeBlockedPlay = speechDecodes
+  assert.equal((await personaSpeechPlay('preview:while-busy', 'AAAA')), false)
+  assert.equal(speechDecodes, decodesBeforeBlockedPlay, 'native speech prevents another synthesis buffer from being decoded')
+  assert.equal(speechAudioContexts, 1)
+  assert.equal(speechSourceStarts, 1)
+  assert.deepEqual(personaSpeechGetSnapshot(), { key: null, phase: 'idle' })
+} finally {
+  personaSpeechStop()
+  personaSpeechClose()
+  if (stopWatchingNativeSpeech !== null) stopWatchingNativeSpeech()
+  assert.equal(nativeSpeechDisconnects, 1)
+  if (originalSpeechDocument === undefined) delete globalThis.document
+  else globalThis.document = originalSpeechDocument
+  if (originalMutationObserver === undefined) delete globalThis.MutationObserver
+  else globalThis.MutationObserver = originalMutationObserver
+  if (originalAudioContext === undefined) delete globalThis.AudioContext
+  else globalThis.AudioContext = originalAudioContext
 }
 
 const originalFetch = globalThis.fetch

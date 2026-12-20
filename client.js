@@ -2314,12 +2314,20 @@ function estimateContextTokens(text) {
       }
     }
 
+    const PERSONA_NATIVE_SPEECH_SELECTOR = '[data-read-aloud="loading"], [data-read-aloud="playing"]'
+
     const personaSpeechStore = {
       snapshot: { key: null, phase: 'idle' },
       listeners: new Set(),
       context: null,
       source: null,
       generation: 0,
+    }
+
+    const personaNativeSpeechStore = {
+      active: false,
+      listeners: new Set(),
+      observer: null,
     }
 
     function personaSpeechSubscribe(listener) {
@@ -2350,6 +2358,73 @@ function estimateContextTokens(text) {
       personaSpeechSet(null, 'idle')
     }
 
+    function personaNativeSpeechSubscribe(listener) {
+      personaNativeSpeechStore.listeners.add(listener)
+      return () => { personaNativeSpeechStore.listeners.delete(listener) }
+    }
+
+    function personaNativeSpeechGetSnapshot() {
+      return personaNativeSpeechStore.active
+    }
+
+    function personaNativeSpeechActive(root) {
+      const scope = root === undefined ? (typeof document === 'undefined' ? null : document) : root
+      if (scope === null || scope === undefined || typeof scope.querySelector !== 'function') return false
+      try {
+        return scope.querySelector(PERSONA_NATIVE_SPEECH_SELECTOR) !== null
+      } catch {
+        return false
+      }
+    }
+
+    function personaNativeSpeechPublish(active) {
+      if (personaNativeSpeechStore.active === active) return
+      personaNativeSpeechStore.active = active
+      for (const listener of [...personaNativeSpeechStore.listeners]) listener()
+    }
+
+    function personaSpeechYield() {
+      personaSpeechStop()
+      const controller = personaSpeechRequest.controller
+      if (controller !== null) controller.abort()
+    }
+
+    function personaNativeSpeechRefresh() {
+      const active = personaNativeSpeechActive()
+      personaNativeSpeechPublish(active)
+      if (!active) return
+      if (personaSpeechStore.snapshot.phase !== 'idle' || personaSpeechStore.source !== null
+        || personaSpeechRequest.controller !== null) {
+        personaSpeechYield()
+      }
+    }
+
+    function personaNativeSpeechWatch() {
+      personaNativeSpeechRefresh()
+      if (typeof document === 'undefined' || typeof MutationObserver !== 'function') return () => {}
+      const target = document.body || document.documentElement
+      if (target === null || target === undefined || personaNativeSpeechStore.observer !== null) return () => {}
+      let observer
+      try {
+        observer = new MutationObserver(personaNativeSpeechRefresh)
+        observer.observe(target, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ['data-read-aloud'],
+        })
+      } catch {
+        return () => {}
+      }
+      personaNativeSpeechStore.observer = observer
+      return () => {
+        if (personaNativeSpeechStore.observer !== observer) return
+        observer.disconnect()
+        personaNativeSpeechStore.observer = null
+        personaNativeSpeechPublish(false)
+      }
+    }
+
     function personaSpeechUnlock() {
       if (typeof AudioContext !== 'function') return null
       if (personaSpeechStore.context === null) personaSpeechStore.context = new AudioContext()
@@ -2359,6 +2434,10 @@ function estimateContextTokens(text) {
     }
 
     async function personaSpeechPlay(key, audioBase64) {
+      if (personaNativeSpeechActive()) {
+        personaSpeechStop()
+        return false
+      }
       let bytes
       try {
         bytes = base64ToBytes(audioBase64)
@@ -2372,9 +2451,15 @@ function estimateContextTokens(text) {
       personaSpeechSet(key, 'loading')
       try {
         const buffer = await context.decodeAudioData(bytes.slice().buffer)
-        if (generation !== personaSpeechStore.generation) return false
+        if (generation !== personaSpeechStore.generation || personaNativeSpeechActive()) {
+          if (generation === personaSpeechStore.generation) personaSpeechStop()
+          return false
+        }
         if (context.state === 'suspended') await context.resume()
-        if (generation !== personaSpeechStore.generation) return false
+        if (generation !== personaSpeechStore.generation || personaNativeSpeechActive()) {
+          if (generation === personaSpeechStore.generation) personaSpeechStop()
+          return false
+        }
         const source = context.createBufferSource()
         source.buffer = buffer
         source.connect(context.destination)
@@ -2453,6 +2538,10 @@ function estimateContextTokens(text) {
 
     function usePersonaSpeechState() {
       return useSyncExternalStore(personaSpeechSubscribe, personaSpeechGetSnapshot)
+    }
+
+    function usePersonaNativeSpeechState() {
+      return useSyncExternalStore(personaNativeSpeechSubscribe, personaNativeSpeechGetSnapshot)
     }
 
     const personaTtsStore = {
@@ -2875,6 +2964,7 @@ function estimateContextTokens(text) {
       'workbench.readAloudTooltip': '用角色音色朗读；这条回复清理格式后的正文会发送给当前 TTS 服务（若为云端则离开本机）',
       'workbench.readAloudLoading': '正在生成语音…',
       'workbench.readAloudStop': '停止朗读',
+      'workbench.nativeReadAloudBusy': 'DSH 正在使用内置朗读。请先停止内置朗读，再用角色音色播放或试听。',
       'workbench.blockEmojiLabel': '屏蔽 emoji',
       'workbench.blockEmojiHint': '开启后，角色回复中不得使用 emoji 或表情符号。',
       'workbench.blockTimeLabel': '屏蔽时间',
@@ -3358,6 +3448,7 @@ function estimateContextTokens(text) {
       'workbench.readAloudTooltip': 'Read aloud with the persona voice; the cleaned text of this reply is sent to the current TTS service (and leaves this device if that provider is cloud-hosted)',
       'workbench.readAloudLoading': 'Generating audio…',
       'workbench.readAloudStop': 'Stop reading',
+      'workbench.nativeReadAloudBusy': 'DSH is using built-in read aloud. Stop it before playing or previewing a persona voice.',
       'workbench.blockEmojiLabel': 'Block emoji',
       'workbench.blockEmojiHint': 'When enabled, the persona must not use emoji or emoticons in its replies.',
       'workbench.blockTimeLabel': 'Block time',
@@ -3729,6 +3820,7 @@ function estimateContextTokens(text) {
       'tts-empty': 'error.ttsEmpty',
       'tts-text-too-long': 'error.ttsTextTooLong',
       'tts-output-too-large': 'error.ttsOutputTooLarge',
+      'read-aloud-busy': 'workbench.nativeReadAloudBusy',
       'read-unavailable': 'error.readUnavailable',
       'message-not-found': 'error.messageNotFound',
       'persona-not-selected': 'error.personaNotSelected',
@@ -5306,8 +5398,10 @@ function estimateContextTokens(text) {
       const [error, setError] = useState(null)
       const [notice, setNotice] = useState(null)
       const speech = usePersonaSpeechState()
+      const nativeActive = usePersonaNativeSpeechState()
       const key = `persona-voice-preview:${voice}`
       const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
+      const blocked = nativeActive && !active
 
       useEffect(() => {
         setError(null)
@@ -5322,7 +5416,11 @@ function estimateContextTokens(text) {
           personaSpeechStop()
           return
         }
-        if (busy || disabled || voice.trim().length === 0) return
+        if (busy || blocked || disabled || voice.trim().length === 0) return
+        if (personaNativeSpeechActive()) {
+          setError(errorWithCode('read-aloud-busy'))
+          return
+        }
         personaSpeechUnlock()
         const request = personaSpeechStartRequest()
         setBusy(true)
@@ -5351,7 +5449,8 @@ function estimateContextTokens(text) {
         h('button', {
           type: 'button',
           className: 'pw-btn',
-          disabled: busy || (!active && (disabled || voice.trim().length === 0)),
+          disabled: busy || blocked || (!active && (disabled || voice.trim().length === 0)),
+          title: blocked ? t('workbench.nativeReadAloudBusy') : undefined,
           'aria-pressed': active,
           onClick: () => { void onClick() },
         }, busy
@@ -5359,6 +5458,7 @@ function estimateContextTokens(text) {
           : active
             ? t('workbench.voicePreviewStop')
             : t('workbench.voicePreview')),
+        blocked ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.nativeReadAloudBusy')) : null,
         error !== null ? h('p', { className: 'pw-hint', role: 'alert' }, describeError(error, t)) : null,
         notice !== null ? h('p', { className: 'pw-hint', role: 'status' }, notice) : null)
     }
@@ -5368,6 +5468,7 @@ function estimateContextTokens(text) {
       const [busy, setBusy] = useState(false)
       const [error, setError] = useState(null)
       const speech = usePersonaSpeechState()
+      const nativeActive = usePersonaNativeSpeechState()
       const tts = usePersonaTtsStatus()
       const hasVoice = usePersonaWorkbench(state => {
         const id = state.selections[sessionId]
@@ -5377,6 +5478,7 @@ function estimateContextTokens(text) {
       })
       const key = `persona-message:${sessionId}:${messageId}`
       const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
+      const blocked = nativeActive && !active
 
       useEffect(() => {
         if (active && (!tts.available || !hasVoice)) personaSpeechStop()
@@ -5394,7 +5496,11 @@ function estimateContextTokens(text) {
           personaSpeechStop()
           return
         }
-        if (busy) return
+        if (busy || blocked) return
+        if (personaNativeSpeechActive()) {
+          setError(errorWithCode('read-aloud-busy'))
+          return
+        }
         personaSpeechUnlock()
         const request = personaSpeechStartRequest()
         setBusy(true)
@@ -5421,10 +5527,10 @@ function estimateContextTokens(text) {
       },
         h('button', {
           type: 'button',
-          title: t('workbench.readAloudTooltip'),
-          'aria-label': label,
+          title: blocked ? t('workbench.nativeReadAloudBusy') : t('workbench.readAloudTooltip'),
+          'aria-label': blocked ? t('workbench.nativeReadAloudBusy') : label,
           'aria-pressed': active,
-          disabled: busy,
+          disabled: busy || blocked,
           onClick: () => { void onClick() },
           style: {
             display: 'inline-flex',
@@ -5437,8 +5543,8 @@ function estimateContextTokens(text) {
             borderRadius: '6px',
             background: 'transparent',
             color: active ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-label-secondary)',
-            cursor: busy ? 'wait' : 'pointer',
-            opacity: busy ? 0.5 : 1,
+            cursor: busy ? 'wait' : blocked ? 'not-allowed' : 'pointer',
+            opacity: busy || blocked ? 0.5 : 1,
           },
         }, active
           ? h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': true },
@@ -9190,6 +9296,7 @@ function estimateContextTokens(text) {
       void store.load()
       ctx.effect(() => () => { store.dispose() }, 'persona-workbench: dispose browser state')
       ctx.effect(() => () => { personaSpeechClose() }, 'persona-workbench: close speech audio')
+      ctx.effect(() => personaNativeSpeechWatch(), 'persona-workbench: yield speech playback to DSH')
       ctx.effect(() => {
         const onBeforeUnload = (event) => {
           if (!workbenchDraftMemory.dirty) return
@@ -9334,6 +9441,15 @@ function estimateContextTokens(text) {
         parseCardExampleDialogues,
         crc32,
         requestPersonaSpeech,
+        personaNativeSpeechActive,
+        personaNativeSpeechGetSnapshot,
+        personaNativeSpeechWatch,
+        personaSpeechGetSnapshot,
+        personaSpeechPlay,
+        personaSpeechStartRequest,
+        personaSpeechFinishRequest,
+        personaSpeechStop,
+        personaSpeechClose,
         historyDraftFromEntry,
         historyDiff,
         personaOptionLabel,

@@ -3,6 +3,7 @@
       void store.load()
       ctx.effect(() => () => { store.dispose() }, 'persona-workbench: dispose browser state')
       ctx.effect(() => () => { personaSpeechClose() }, 'persona-workbench: close speech audio')
+      ctx.effect(() => personaNativeSpeechWatch(), 'persona-workbench: yield speech playback to DSH')
       ctx.effect(() => {
         const onBeforeUnload = (event) => {
           if (!workbenchDraftMemory.dirty) return
@@ -147,6 +148,15 @@
         parseCardExampleDialogues,
         crc32,
         requestPersonaSpeech,
+        personaNativeSpeechActive,
+        personaNativeSpeechGetSnapshot,
+        personaNativeSpeechWatch,
+        personaSpeechGetSnapshot,
+        personaSpeechPlay,
+        personaSpeechStartRequest,
+        personaSpeechFinishRequest,
+        personaSpeechStop,
+        personaSpeechClose,
         historyDraftFromEntry,
         historyDiff,
         personaOptionLabel,

@@ -1,9 +1,17 @@
+    const PERSONA_NATIVE_SPEECH_SELECTOR = '[data-read-aloud="loading"], [data-read-aloud="playing"]'
+
     const personaSpeechStore = {
       snapshot: { key: null, phase: 'idle' },
       listeners: new Set(),
       context: null,
       source: null,
       generation: 0,
+    }
+
+    const personaNativeSpeechStore = {
+      active: false,
+      listeners: new Set(),
+      observer: null,
     }
 
     function personaSpeechSubscribe(listener) {
@@ -34,6 +42,73 @@
       personaSpeechSet(null, 'idle')
     }
 
+    function personaNativeSpeechSubscribe(listener) {
+      personaNativeSpeechStore.listeners.add(listener)
+      return () => { personaNativeSpeechStore.listeners.delete(listener) }
+    }
+
+    function personaNativeSpeechGetSnapshot() {
+      return personaNativeSpeechStore.active
+    }
+
+    function personaNativeSpeechActive(root) {
+      const scope = root === undefined ? (typeof document === 'undefined' ? null : document) : root
+      if (scope === null || scope === undefined || typeof scope.querySelector !== 'function') return false
+      try {
+        return scope.querySelector(PERSONA_NATIVE_SPEECH_SELECTOR) !== null
+      } catch {
+        return false
+      }
+    }
+
+    function personaNativeSpeechPublish(active) {
+      if (personaNativeSpeechStore.active === active) return
+      personaNativeSpeechStore.active = active
+      for (const listener of [...personaNativeSpeechStore.listeners]) listener()
+    }
+
+    function personaSpeechYield() {
+      personaSpeechStop()
+      const controller = personaSpeechRequest.controller
+      if (controller !== null) controller.abort()
+    }
+
+    function personaNativeSpeechRefresh() {
+      const active = personaNativeSpeechActive()
+      personaNativeSpeechPublish(active)
+      if (!active) return
+      if (personaSpeechStore.snapshot.phase !== 'idle' || personaSpeechStore.source !== null
+        || personaSpeechRequest.controller !== null) {
+        personaSpeechYield()
+      }
+    }
+
+    function personaNativeSpeechWatch() {
+      personaNativeSpeechRefresh()
+      if (typeof document === 'undefined' || typeof MutationObserver !== 'function') return () => {}
+      const target = document.body || document.documentElement
+      if (target === null || target === undefined || personaNativeSpeechStore.observer !== null) return () => {}
+      let observer
+      try {
+        observer = new MutationObserver(personaNativeSpeechRefresh)
+        observer.observe(target, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ['data-read-aloud'],
+        })
+      } catch {
+        return () => {}
+      }
+      personaNativeSpeechStore.observer = observer
+      return () => {
+        if (personaNativeSpeechStore.observer !== observer) return
+        observer.disconnect()
+        personaNativeSpeechStore.observer = null
+        personaNativeSpeechPublish(false)
+      }
+    }
+
     function personaSpeechUnlock() {
       if (typeof AudioContext !== 'function') return null
       if (personaSpeechStore.context === null) personaSpeechStore.context = new AudioContext()
@@ -43,6 +118,10 @@
     }
 
     async function personaSpeechPlay(key, audioBase64) {
+      if (personaNativeSpeechActive()) {
+        personaSpeechStop()
+        return false
+      }
       let bytes
       try {
         bytes = base64ToBytes(audioBase64)
@@ -56,9 +135,15 @@
       personaSpeechSet(key, 'loading')
       try {
         const buffer = await context.decodeAudioData(bytes.slice().buffer)
-        if (generation !== personaSpeechStore.generation) return false
+        if (generation !== personaSpeechStore.generation || personaNativeSpeechActive()) {
+          if (generation === personaSpeechStore.generation) personaSpeechStop()
+          return false
+        }
         if (context.state === 'suspended') await context.resume()
-        if (generation !== personaSpeechStore.generation) return false
+        if (generation !== personaSpeechStore.generation || personaNativeSpeechActive()) {
+          if (generation === personaSpeechStore.generation) personaSpeechStop()
+          return false
+        }
         const source = context.createBufferSource()
         source.buffer = buffer
         source.connect(context.destination)
@@ -137,6 +222,10 @@
 
     function usePersonaSpeechState() {
       return useSyncExternalStore(personaSpeechSubscribe, personaSpeechGetSnapshot)
+    }
+
+    function usePersonaNativeSpeechState() {
+      return useSyncExternalStore(personaNativeSpeechSubscribe, personaNativeSpeechGetSnapshot)
     }
 
     const personaTtsStore = {
