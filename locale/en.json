@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Role persona workbench",
-    "description": "Adds a Role personas workbench and a per-session quick switcher. Supports rich fields such as species, layered personality, abilities, and preferences, plus a flat UI, grouped editing, AI one-click import, import preview, dynamic context injection, backups, and search. Same-name personas are allowed and can be distinguished by their source."
+    "title": "Persona workbench",
+    "description": "Adds a Persona workbench to the sidebar and a per-session quick switcher above the chat input. Supports rich fields such as species, layered personality, abilities, and preferences, plus grouped editing, one-click AI import, import preview, dynamic context injection, backups, search, and an in-workbench switch between Simplified Chinese and English. Same-name personas are allowed and can be distinguished by their origin."
   }
 }

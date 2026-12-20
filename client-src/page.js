@@ -1,5 +1,6 @@
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, localeSnapshot, subscribeLocale, setLocale: setDshLocale, t } = props
+      const localeState = useSyncExternalStore(subscribeLocale, localeSnapshot, localeSnapshot)
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
       const [selectedId, setSelectedId] = useState(workbenchDraftMemory.selectedId)
@@ -1540,6 +1541,11 @@
       }
 
       const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null
+      const changeLocale = (id) => {
+        setNotice(null)
+        setAiFilesFeedback(null)
+        setDshLocale(id)
+      }
       const header = h('header', { className: 'pw-heading' },
         h('div', { className: 'pw-headingText' },
           h('h1', null, t('workbench.title')),
@@ -1602,6 +1608,7 @@
             disabled: headerDisabled || creating,
             onClick: requestNew,
           }, t('workbench.new')),
+          h(LanguageSwitcher, { active: localeState.active, setLocale: changeLocale, t }),
           h('input', {
             ref: profileInputRef,
             type: 'file',

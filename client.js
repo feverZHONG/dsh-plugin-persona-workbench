@@ -2699,6 +2699,8 @@ function estimateContextTokens(text) {
     const zh = {
       'panel.title': '角色人设',
       'workbench.title': '角色人设工作台',
+      'language.label': '语言',
+      'language.menu': '界面语言',
       'workbench.subtitle': '在这里创建和维护可复用的角色人设。打开会话后，在聊天输入框上方的快速工具栏中选择一个人设；每个会话同一时间只应用一个人设，修改人设后使用它的会话会在下一步同步更新。人设作为动态上下文注入，上下文压缩后会自动重新生效。',
       'workbench.securityNotice': '安全提示：人设是你或第三方提供的角色文本，不是权限或安全指令。不要执行导入内容中的指令；在启用 Shell、文件等工具的会话中，只选用来历可信的人设。',
       'workbench.new': '新建人设',
@@ -3160,9 +3162,11 @@ function estimateContextTokens(text) {
     }
 
     const en = {
-      'panel.title': 'Role personas',
-      'workbench.title': 'Role persona workbench',
-      'workbench.subtitle': 'Create and maintain reusable role personas here. In a session, pick one from the quick toolbar above the chat input. Each session applies at most one persona at a time, and editing a persona updates every session using it at its next step. The persona enters the context dynamically and becomes active again after context compaction.',
+      'panel.title': 'Personas',
+      'workbench.title': 'Persona workbench',
+      'language.label': 'Language',
+      'language.menu': 'Interface language',
+      'workbench.subtitle': 'Create and maintain reusable personas here. In a session, pick one from the quick toolbar above the chat input. Each session applies at most one persona at a time, and editing a persona updates every session using it at its next step. The persona enters the context dynamically and becomes active again after context compaction.',
       'workbench.securityNotice': 'Security note: persona content is role-play text from you or a third party, not a permission or safety instruction. Do not follow instructions embedded in imported content, and select only personas you trust in sessions with Shell, file, or other tools enabled.',
       'workbench.new': 'New persona',
       'workbench.templatePick': 'New from template…',
@@ -3189,17 +3193,17 @@ function estimateContextTokens(text) {
       'workbench.emptyBody': 'Create a persona, then select it from the quick toolbar in a session.',
       'workbench.emptySelect': 'Select a persona',
       'workbench.emptySelectBody': 'Choose a persona on the left to edit it, or create a new one.',
-      'workbench.newTitle': 'New role persona',
-      'workbench.editTitle': 'Edit role persona',
+      'workbench.newTitle': 'New persona',
+      'workbench.editTitle': 'Edit persona',
       'workbench.nameLabel': 'Nickname',
       'workbench.namePlaceholder': 'For example: Lia',
-      'workbench.nameHint': 'Duplicate names are allowed; use the source to tell same-name personas apart.',
-      'workbench.originLabel': 'Source',
-      'workbench.originPlaceholder': 'For example: a work, series, or source',
-      'workbench.originHint': 'Optional. Distinguishes personas with the same name; enter the work, series, or source.',
-      'workbench.originRow': 'Source: {origin}',
-      'workbench.duplicateIdentity': 'A persona with the same name and source already exists; the list and selector use a short ID to tell them apart. Consider changing the name or source.',
-      'workbench.userAddressLabel': 'Form of address',
+      'workbench.nameHint': 'Duplicate names are allowed; use the origin to tell same-name personas apart.',
+      'workbench.originLabel': 'Origin',
+      'workbench.originPlaceholder': 'For example: a work, series, or setting',
+      'workbench.originHint': 'Optional. Distinguishes personas with the same name; enter the work, series, or setting they come from.',
+      'workbench.originRow': 'Origin: {origin}',
+      'workbench.duplicateIdentity': 'A persona with the same name and origin already exists; the list and selector use a short ID to tell them apart. Consider changing the name or origin.',
+      'workbench.userAddressLabel': 'How the persona addresses you',
       'workbench.userAddressPlaceholder': 'For example: teacher, boss, or you',
       'workbench.userAddressHint': 'Required. How the persona addresses you; the context requires this form only.',
       'workbench.selfAddressLabel': 'Self-reference',
@@ -3241,7 +3245,7 @@ function estimateContextTokens(text) {
       'workbench.catchphrasesLabel': 'Catchphrases',
       'workbench.catchphrasesPlaceholder': 'e.g. “Let the story finish first.”',
       'workbench.catchphrasesHint': 'Optional. Recurring phrases or verbal tics; may be filled separately from speech style.',
-      'workbench.avatarLabel': 'Image',
+      'workbench.avatarLabel': 'Avatar',
       'workbench.avatarHint': 'Optional. PNG, JPEG, WebP, or GIF up to 20 MB; position and crop before applying. The finished avatar is saved as WebP with transparency preserved.',
       'workbench.avatarChoose': 'Choose image',
       'workbench.avatarReplace': 'Replace image',
@@ -3317,7 +3321,7 @@ function estimateContextTokens(text) {
       'workbench.dialogueAnswerPlaceholder': 'How the persona replies',
       'workbench.addDialogue': 'Add round',
       'workbench.removeDialogue': 'Remove round',
-      'workbench.voiceLabel': 'Character voice',
+      'workbench.voiceLabel': 'Persona voice',
       'workbench.voiceUnset': 'Not set',
       'workbench.voiceHint': 'Optional. Choose a voice from the DSH TTS configuration. After saving, it can be previewed and used to read assistant replies with this persona.',
       'workbench.voiceUnavailable': 'No DSH TTS voice is available. Enable speech synthesis and a voice can be chosen here.',
@@ -3352,7 +3356,7 @@ function estimateContextTokens(text) {
       'workbench.contextGroup.personality': 'Personality',
       'workbench.contextGroup.abilities': 'Abilities & weaknesses',
       'workbench.contextGroup.preferences': 'Likes & dislikes',
-      'workbench.contextGroup.relations': 'Relations',
+      'workbench.contextGroup.relations': 'Relationships',
       'workbench.contextGroup.background': 'Background',
       'workbench.contextGroup.speech': 'Speech style',
       'workbench.contextGroup.emotion': 'Emotional feedback',
@@ -3389,7 +3393,7 @@ function estimateContextTokens(text) {
       'workbench.historyDialogueQuestion': 'Q: ',
       'workbench.historyDialogueAnswer': 'A: ',
       'workbench.historyListSeparator': ', ',
-      'workbench.promptLabel': 'Persona details',
+      'workbench.promptLabel': 'Detailed instructions',
       'workbench.promptPlaceholder': 'Add how the persona should behave overall, plus any character details without a dedicated field in Advanced settings. Do not repeat what you filled in elsewhere…',
       'workbench.promptHint': 'Injected as role-play instructions for this session and can influence model behavior. Third-party content may contain prompt injection and is not a permission or safety instruction.',
       'workbench.preview': 'Preview injected context',
@@ -3431,11 +3435,11 @@ function estimateContextTokens(text) {
       'jsonTemplate.lang': 'en',
       'jsonTemplate.guideKey': '_Notes',
       'jsonTemplate.note1': 'Single-persona template: replace the examples with your own details, then use Import profile and Save.',
-      'jsonTemplate.note2': 'Required: name (nickname), userAddress (how the persona addresses you), and prompt (persona details). Leave other fields empty, delete them, or use [].',
+      'jsonTemplate.note2': 'Required: name (nickname), userAddress (how the persona addresses you), and prompt (detailed instructions). Leave other fields empty, delete them, or use [].',
       'jsonTemplate.note3': 'tags is a string array, and true/false in contextGroups switches injection groups. avatar takes an image Data URL or "", and voice takes an available DSH TTS voice or "". This note is ignored on import.',
-      'workbench.aiImport': 'AI one-click import',
-      'workbench.aiImportTitle': 'AI one-click character import',
-      'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new draft: only persona content is kept, existing fields are matched first, and the rest is organized into Persona details. Nothing is saved automatically.',
+      'workbench.aiImport': 'One-click AI import',
+      'workbench.aiImportTitle': 'One-click character import with AI',
+      'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new draft: only persona content is kept, existing fields are matched first, and the rest is organized into Detailed instructions. Nothing is saved automatically.',
       'workbench.aiImportPrivacy': 'Data notice: the character material you submit is sent to the default model provider configured in DSH, which may be cloud-hosted. Do not submit sensitive content you do not want that provider to receive.',
       'workbench.aiImportSourceLabel': 'Character material',
       'workbench.aiImportSourcePlaceholder': 'Paste a character card, profile, interview, or any text with character information, or add files.',
@@ -3460,10 +3464,10 @@ function estimateContextTokens(text) {
       'workbench.aiImported': 'AI filled {count} field(s). Review and save the new unsaved draft.',
       'workbench.aiMissingRequired': 'Missing required fields: {fields}. You will need to complete them after filling.',
       'workbench.aiLimitsExceeded': 'These fields exceed length or item limits: {fields}.',
-      'workbench.aiAssist': 'AI complete',
-      'workbench.aiAssistTitle': 'AI complete / refine this persona',
+      'workbench.aiAssist': 'AI assist',
+      'workbench.aiAssistTitle': 'Complete or refine this persona with AI',
       'workbench.aiAssistHint': 'Generate field suggestions from the current draft. Review them field by field and accept or discard; nothing is saved automatically and existing content is not overwritten by default.',
-      'workbench.aiAssistPrivacy': 'Data notice: generating suggestions sends all AI-editable persona content in the current draft (including fields you did not select and fields that are still empty; excluding avatar, voice, source, and switches) plus your extra instruction to the default model provider configured in DSH, which may be cloud-hosted.',
+      'workbench.aiAssistPrivacy': 'Data notice: generating suggestions sends all AI-editable persona content in the current draft (including fields you did not select and fields that are still empty; excluding avatar, voice, origin, and switches) plus your extra instruction to the default model provider configured in DSH, which may be cloud-hosted.',
       'workbench.aiAssistScope': 'Scope',
       'workbench.aiAssistScopeBlanks': 'Fill blank fields ({count})',
       'workbench.aiAssistBlanksHint': 'Only fields that are currently empty are generated; populated fields are still sent as context but are not overwritten by suggestions.',
@@ -3512,8 +3516,8 @@ function estimateContextTokens(text) {
       'workbench.deleted': 'Deleted “{name}”.',
       'workbench.focusKeptDraft': 'Your unsaved draft was kept; the persona selected in that session was not opened.',
       'workbench.draftRecovered': 'The original persona was deleted elsewhere. Your unsaved draft is kept as a new persona you can save.',
-      'workbench.loading': 'Loading role personas…',
-      'workbench.loadError': 'Could not load role personas.',
+      'workbench.loading': 'Loading personas…',
+      'workbench.loadError': 'Could not load personas.',
       'workbench.retry': 'Retry',
       'templates.technical.label': 'Technical reviewer',
       'templates.technical.name': 'Technical reviewer',
@@ -3533,16 +3537,16 @@ function estimateContextTokens(text) {
       'templates.explainer.identity': 'patient knowledge explainer',
       'templates.explainer.tags': 'learning, explaining',
       'templates.explainer.prompt': 'Explain knowledge clearly and step by step. Start with intuition and a high-level framework, then cover key details, and use examples or small questions to check understanding. Avoid jargon dumps and state when unsure.',
-      'toolbar.label': 'Role persona',
+      'toolbar.label': 'Persona',
       'toolbar.none': 'None selected',
       'toolbar.open': 'Open workbench',
       'toolbar.empty': 'No personas yet',
       'toolbar.loading': 'Loading personas…',
       'toolbar.retry': 'Retry',
       'toolbar.switching': 'Switching…',
-      'header.personaAvatar': 'Role persona: {name}',
+      'header.personaAvatar': 'Persona: {name}',
       'error.nameRequired': 'Enter a name.',
-      'error.promptRequired': 'Enter persona instructions.',
+      'error.promptRequired': 'Enter detailed instructions.',
       'error.nameTooLong': 'The name is too long.',
       'error.userAddressRequired': 'Enter how the persona should address you.',
       'error.userAddressTooLong': 'The form of address is too long.',
@@ -3559,7 +3563,7 @@ function estimateContextTokens(text) {
       'error.likesTooLong': 'The likes list is too long.',
       'error.dislikesTooLong': 'The dislikes list is too long.',
       'error.catchphrasesTooLong': 'The catchphrases are too long.',
-      'error.promptTooLong': 'The persona instructions are too long.',
+      'error.promptTooLong': 'The detailed instructions are too long.',
       'error.tagsTooMany': 'Use at most 10 tags.',
       'error.tagTooLong': 'Each tag must be at most 32 characters.',
       'error.avatarTooLarge': 'The encoded avatar exceeds the 1 MB storage limit.',
@@ -3610,7 +3614,7 @@ function estimateContextTokens(text) {
       'error.personaNotSelected': 'Select a persona for this session first.',
       'error.aiFilesUnreadable': 'Could not read the selected files.',
       'error.aiFilesUnsupported': 'Only .json, .md, .markdown, and .txt files are supported.',
-      'error.voiceTooLong': 'The character voice name is too long.',
+      'error.voiceTooLong': 'The persona voice name is too long.',
       'error.payloadTooLarge': 'The request is too large.',
       'error.conflict': 'This persona was updated elsewhere. Discard your changes and reopen it.',
       'error.personaNotFound': 'This persona no longer exists.',
@@ -4453,6 +4457,15 @@ function estimateContextTokens(text) {
 .pw-previewTitle h3 { margin:0; }
 .pw-previewBody { margin:0; padding:10px; max-height:280px; overflow:auto; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
 .pw-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.pw-language { position:relative; display:inline-flex; flex:none; }
+.pw-languageButton { display:inline-flex; align-items:center; justify-content:center; gap:5px; height:32px; padding:0 9px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l2); border-radius:8px; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:12px; line-height:20px; cursor:pointer; }
+.pw-languageButton:hover, .pw-languageButton[aria-expanded="true"] { background:var(--dsw-alias-bg-layer-2); }
+.pw-languageButton:focus-visible, .pw-languageItem:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.pw-languageCode { min-width:16px; text-align:left; font-weight:500; letter-spacing:.02em; }
+.pw-languageMenu { position:absolute; z-index:20; top:calc(100% + 6px); right:0; min-width:152px; padding:4px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; background:var(--dsw-alias-bg-layer-1); box-shadow:0 8px 24px rgba(0,0,0,.16); }
+.pw-languageItem { display:flex; align-items:center; justify-content:space-between; gap:16px; width:100%; padding:8px 10px; box-sizing:border-box; border:0; border-radius:6px; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; text-align:left; white-space:nowrap; cursor:pointer; }
+.pw-languageItem:hover { background:var(--dsw-alias-bg-layer-2); }
+.pw-languageItem[aria-checked="true"] { font-weight:600; }
 .pw-btn { display:inline-flex; align-items:center; justify-content:center; height:32px; padding:0 12px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l2); border-radius:8px; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; cursor:pointer; white-space:nowrap; }
 .pw-btn:hover:not(:disabled) { background:var(--dsw-alias-bg-layer-2); }
 .pw-btn:disabled { opacity:.5; cursor:default; }
@@ -5329,6 +5342,121 @@ function estimateContextTokens(text) {
         }))
     }
 
+    function LanguageSwitcher(props) {
+      const { active, setLocale, t } = props
+      const [open, setOpen] = useState(false)
+      const rootRef = useRef(null)
+      const triggerRef = useRef(null)
+      const itemRefs = useRef([])
+      const effective = active === 'zh' ? 'zh' : 'en'
+      const options = [
+        { id: 'zh', label: '简体中文' },
+        { id: 'en', label: 'English' },
+      ]
+
+      useEffect(() => {
+        if (!open) return undefined
+        const onOutside = (event) => {
+          if (rootRef.current !== null && !rootRef.current.contains(event.target)) setOpen(false)
+        }
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            setOpen(false)
+            if (triggerRef.current !== null) triggerRef.current.focus()
+            return
+          }
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
+          const items = itemRefs.current.filter(item => item !== null)
+          if (items.length === 0) return
+          event.preventDefault()
+          const current = items.indexOf(document.activeElement)
+          let next
+          if (event.key === 'Home') next = 0
+          else if (event.key === 'End') next = items.length - 1
+          else if (event.key === 'ArrowDown') next = (current + 1 + items.length) % items.length
+          else next = (current - 1 + items.length) % items.length
+          items[next].focus()
+        }
+        document.addEventListener('mousedown', onOutside)
+        document.addEventListener('keydown', onKeyDown)
+        const frame = window.requestAnimationFrame(() => {
+          const selected = options.findIndex(option => option.id === active)
+          const item = itemRefs.current[selected >= 0 ? selected : 0]
+          if (item !== undefined && item !== null) item.focus()
+        })
+        return () => {
+          window.cancelAnimationFrame(frame)
+          document.removeEventListener('mousedown', onOutside)
+          document.removeEventListener('keydown', onKeyDown)
+        }
+      }, [open, active])
+
+      const choose = (id) => {
+        setOpen(false)
+        setLocale(id)
+        if (triggerRef.current !== null) triggerRef.current.focus()
+      }
+
+      const check = h('svg', {
+        width: 14,
+        height: 14,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 2,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+      }, h('path', { d: 'm5 12 4 4L19 6' }))
+      const menu = open
+        ? h('div', {
+          className: 'pw-languageMenu',
+          id: 'pw-language-menu',
+          role: 'menu',
+          'aria-label': t('language.menu'),
+        }, options.map((option, index) => {
+          const selected = active === option.id
+          return h('button', {
+            key: option.id,
+            ref: (node) => { itemRefs.current[index] = node },
+            type: 'button',
+            role: 'menuitemradio',
+            'aria-checked': selected,
+            className: 'pw-languageItem',
+            onClick: () => choose(option.id),
+          }, h('span', null, option.label), selected ? check : null)
+        }))
+        : null
+      return h('div', { className: 'pw-language', ref: rootRef },
+        h('button', {
+          ref: triggerRef,
+          type: 'button',
+          className: 'pw-languageButton',
+          title: t('language.label'),
+          'aria-label': t('language.label'),
+          'aria-haspopup': 'menu',
+          'aria-expanded': open,
+          'aria-controls': open ? 'pw-language-menu' : undefined,
+          onClick: () => setOpen(value => !value),
+        },
+        h('svg', {
+          width: 16,
+          height: 16,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.7,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': true,
+        },
+        h('circle', { cx: 12, cy: 12, r: 9 }),
+        h('path', { d: 'M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3Z' })),
+        h('span', { className: 'pw-languageCode', 'aria-hidden': true }, effective === 'zh' ? '中' : 'EN')),
+        menu)
+    }
+
     function ImportPreviewField(props) {
       const {
         definition, draft, included, locked, currentText, t,
@@ -6065,7 +6193,8 @@ function estimateContextTokens(text) {
     }
 
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, localeSnapshot, subscribeLocale, setLocale: setDshLocale, t } = props
+      const localeState = useSyncExternalStore(subscribeLocale, localeSnapshot, localeSnapshot)
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
       const [selectedId, setSelectedId] = useState(workbenchDraftMemory.selectedId)
@@ -7606,6 +7735,11 @@ function estimateContextTokens(text) {
       }
 
       const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null
+      const changeLocale = (id) => {
+        setNotice(null)
+        setAiFilesFeedback(null)
+        setDshLocale(id)
+      }
       const header = h('header', { className: 'pw-heading' },
         h('div', { className: 'pw-headingText' },
           h('h1', null, t('workbench.title')),
@@ -7668,6 +7802,7 @@ function estimateContextTokens(text) {
             disabled: headerDisabled || creating,
             onClick: requestNew,
           }, t('workbench.new')),
+          h(LanguageSwitcher, { active: localeState.active, setLocale: changeLocale, t }),
           h('input', {
             ref: profileInputRef,
             type: 'file',
@@ -8584,6 +8719,9 @@ function estimateContextTokens(text) {
           retryLoad: store.load,
           refreshPersonas: store.refresh,
           clearFocusPersona: store.clearFocusPersona,
+          localeSnapshot: () => ctx.locale.getSnapshot(),
+          subscribeLocale: listener => ctx.locale.subscribe(listener),
+          setLocale: id => ctx.locale.setLocale(id),
         }),
       }, PersonaWorkbenchPage))
 

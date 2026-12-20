@@ -72,6 +72,20 @@ const {
   createWorkbenchStore,
 } = module.__test
 
+const localeKeys = Object.keys(locales.zh).sort()
+assert.deepEqual(Object.keys(locales.en).sort(), localeKeys, 'zh and en dictionaries have the same keys')
+for (const key of localeKeys) {
+  assert.equal(typeof locales.zh[key], 'string', `zh dictionary value is text: ${key}`)
+  assert.equal(typeof locales.en[key], 'string', `en dictionary value is text: ${key}`)
+  assert.ok(locales.zh[key].trim().length > 0, `zh dictionary value is not empty: ${key}`)
+  assert.ok(locales.en[key].trim().length > 0, `en dictionary value is not empty: ${key}`)
+  assert.equal(/\p{Script=Han}/u.test(locales.en[key]), false, `en dictionary value is translated: ${key}`)
+  const placeholders = text => [...text.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map(match => match[1]).sort()
+  assert.deepEqual(placeholders(locales.en[key]), placeholders(locales.zh[key]), `dictionary placeholders match: ${key}`)
+}
+assert.equal(locales.zh['language.label'], '语言')
+assert.equal(locales.en['language.label'], 'Language')
+
 const template = parseProfileJson(JSON.stringify(PERSONA_JSON_TEMPLATE))
 assert.equal(template.draft.name, 'Lia')
 assert.equal(template.draft.origin, 'Example Work')

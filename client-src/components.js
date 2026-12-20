@@ -727,6 +727,121 @@
         }))
     }
 
+    function LanguageSwitcher(props) {
+      const { active, setLocale, t } = props
+      const [open, setOpen] = useState(false)
+      const rootRef = useRef(null)
+      const triggerRef = useRef(null)
+      const itemRefs = useRef([])
+      const effective = active === 'zh' ? 'zh' : 'en'
+      const options = [
+        { id: 'zh', label: '简体中文' },
+        { id: 'en', label: 'English' },
+      ]
+
+      useEffect(() => {
+        if (!open) return undefined
+        const onOutside = (event) => {
+          if (rootRef.current !== null && !rootRef.current.contains(event.target)) setOpen(false)
+        }
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            setOpen(false)
+            if (triggerRef.current !== null) triggerRef.current.focus()
+            return
+          }
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
+          const items = itemRefs.current.filter(item => item !== null)
+          if (items.length === 0) return
+          event.preventDefault()
+          const current = items.indexOf(document.activeElement)
+          let next
+          if (event.key === 'Home') next = 0
+          else if (event.key === 'End') next = items.length - 1
+          else if (event.key === 'ArrowDown') next = (current + 1 + items.length) % items.length
+          else next = (current - 1 + items.length) % items.length
+          items[next].focus()
+        }
+        document.addEventListener('mousedown', onOutside)
+        document.addEventListener('keydown', onKeyDown)
+        const frame = window.requestAnimationFrame(() => {
+          const selected = options.findIndex(option => option.id === active)
+          const item = itemRefs.current[selected >= 0 ? selected : 0]
+          if (item !== undefined && item !== null) item.focus()
+        })
+        return () => {
+          window.cancelAnimationFrame(frame)
+          document.removeEventListener('mousedown', onOutside)
+          document.removeEventListener('keydown', onKeyDown)
+        }
+      }, [open, active])
+
+      const choose = (id) => {
+        setOpen(false)
+        setLocale(id)
+        if (triggerRef.current !== null) triggerRef.current.focus()
+      }
+
+      const check = h('svg', {
+        width: 14,
+        height: 14,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 2,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+      }, h('path', { d: 'm5 12 4 4L19 6' }))
+      const menu = open
+        ? h('div', {
+          className: 'pw-languageMenu',
+          id: 'pw-language-menu',
+          role: 'menu',
+          'aria-label': t('language.menu'),
+        }, options.map((option, index) => {
+          const selected = active === option.id
+          return h('button', {
+            key: option.id,
+            ref: (node) => { itemRefs.current[index] = node },
+            type: 'button',
+            role: 'menuitemradio',
+            'aria-checked': selected,
+            className: 'pw-languageItem',
+            onClick: () => choose(option.id),
+          }, h('span', null, option.label), selected ? check : null)
+        }))
+        : null
+      return h('div', { className: 'pw-language', ref: rootRef },
+        h('button', {
+          ref: triggerRef,
+          type: 'button',
+          className: 'pw-languageButton',
+          title: t('language.label'),
+          'aria-label': t('language.label'),
+          'aria-haspopup': 'menu',
+          'aria-expanded': open,
+          'aria-controls': open ? 'pw-language-menu' : undefined,
+          onClick: () => setOpen(value => !value),
+        },
+        h('svg', {
+          width: 16,
+          height: 16,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.7,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': true,
+        },
+        h('circle', { cx: 12, cy: 12, r: 9 }),
+        h('path', { d: 'M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3Z' })),
+        h('span', { className: 'pw-languageCode', 'aria-hidden': true }, effective === 'zh' ? '中' : 'EN')),
+        menu)
+    }
+
     function ImportPreviewField(props) {
       const {
         definition, draft, included, locked, currentText, t,

@@ -1,0 +1,164 @@
+# dsh-plugin-persona-workbench
+
+[简体中文](README.md) | [English](README.en.md)
+
+A persona workbench code plugin for the DeepSeek Harness (DSH) WebUI. Maintain personas in the sidebar and switch between them above the chat input. Each session applies one persona at a time, and the persona stays active after context compaction.
+
+> **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
+>
+> **v2.4.0 (2026-12-20) Bilingual UI and in-workbench switching**: The workbench header now has a language menu for switching between Simplified Chinese and English at any time. The change takes effect immediately without a refresh, stays in sync with DSH's global language preference, and persists across refreshes. The English interface copy was also reviewed and refined. Switching languages does not modify personas, drafts, or session selections, and the security and resource boundaries from v2.3.0 remain in place.
+>
+> Backup format v11 · Character card extension v3 · Keep the 10 most recent snapshots
+
+## Feature illustration
+
+![Feature illustration of the persona workbench: the sample persona Lia's avatar in a crop selection, enabled context groups, and the persona entering model context as untrusted role data behind a boundary that grants no system or tool permissions, while remaining active after compaction](https://raw.githubusercontent.com/feverZHONG/dsh-plugin-persona-workbench/main/docs/images/feature-overview.en.png)
+
+*Feature illustration, not an actual interface screenshot. Lia is the plugin's example JSON template persona, and the avatar is a user-supplied reference image used only as demonstration material. The installed DSH interface and theme colors take precedence.*
+
+## Features
+
+- **In-workbench language switching**: The globe menu at the top right of the workbench header switches between Simplified Chinese and English at any time. Copy updates immediately without a refresh. The choice is written to DSH's global language preference, stays in sync with Settings in both directions, and persists across refreshes. Switching neither saves nor discards a draft, and does not change personas or session selections. When DSH uses another interface language, this plugin displays English through its existing fallback.
+- **Grouped persona editing**: Core settings and advanced settings are organized into sections covering appearance, identity, personality, abilities, preferences, background, relationships, dialogue, emotional responses, voice, guard rules, tags, and favorites.
+- **Avatar cropping and WebP**: After choosing an image, drag to position it and use zoom or reset in a separate small window. Applying the crop produces a WebP that preserves transparency; oversized results are reduced in quality or dimensions.
+- **Session avatar indicators**: The session title bar and input toolbar show the avatar of the persona applied to that session, updating immediately when the persona or its avatar changes. Nothing is shown when no persona is selected, the persona has no avatar, or the image cannot be decoded. Avatars do not affect model context.
+- **Session binding and draft protection**: Each session applies one persona, and edits take effect on its next step. Includes `revision` conflict checks, cross-tab synchronization, a warning before leaving, and draft preservation when editing a persona that is deleted.
+- **Context injection**: Dynamically injected through `ctx.systemPrompt.context()` without changing history, and restored automatically after compaction. Each of the 13 groups can be toggled separately, and previews show character counts, estimated tokens, and field-limit warnings. Injected text sits inside fixed safety boundaries with an inner boundary marker derived from a content fingerprint, and invisible control and bidirectional-formatting characters are removed.
+- **AI import and assistance**: One-click import turns source material into a new draft. Completion or rewriting can target chosen draft fields. Results are previewed and confirmed field by field, never saved automatically. Before sending, the interface warns that the default model may be cloud-hosted and identifies which draft content will be sent.
+- **Character card compatibility**: Import V2 JSON and PNG cards from SillyTavern / TavernAI, plus common V1/V3 fields. Export standard V2 JSON or PNG with a `chara` data block. PNG text metadata is decompressed as a bounded stream to guard against decompression bombs.
+- **Persona voices and read-aloud**: Preview an available TTS voice. Once saved and selected for a session, a persona can read final assistant replies aloud in its chosen voice. Each read-aloud request has hard limits on body characters and audio bytes, and the button warns that the body is sent to the current TTS service.
+- **Version history and rollback**: Saving an existing character keeps the previous version, up to 10 in total. Inspect field-level differences and load an older version into the current draft.
+- **Duplicate names and original sources**: Nicknames may repeat. The optional **Origin** distinguishes characters with the same name and appears in the list, search, and dropdowns; a short ID is the final fallback when both match.
+- **Import and export**: Parse JSON, Markdown, TXT, and character cards, preview first, then apply. Import and export backups, and download a JSON template generated in the current interface language.
+- **Permissions and network access**: Local endpoints accept the owner only. Only AI actions you explicitly trigger call DSH's default model, and only voice actions call DSH TTS; no other feature contacts an external network directly. Whether a model or speech provider is cloud-hosted is determined by your DSH configuration.
+
+## Quick start
+
+1. Open **Personas** in the sidebar and create or select a persona. Fill in a nickname, how the persona addresses you, and detailed instructions. If another character has the same nickname, add its **Origin**.
+2. The other fields live under **Advanced settings**. In **Appearance**, choose an image, drag and zoom the crop, click **Apply crop**, then save the draft. Use **Context injection** and **Preview injected content** to decide what enters the prompt.
+3. Imported source material or the result of a one-click AI import becomes a new draft. AI assistance suggestions are applied to the current draft. Either way, save manually after reviewing.
+4. Choose a persona from the **Persona** dropdown above the chat input, or choose **None selected** to clear it. An applied persona with an avatar appears in the session title bar and that toolbar.
+
+| Entry point | Purpose |
+|:------------|:--------|
+| **One-click AI import** (title bar) | Paste source material or add multiple files, then fill a new draft with DSH's default model |
+| **Import profile** (title bar) | Import JSON, Markdown, TXT, or a character card, preview field by field, then apply |
+| **AI assist** (top right of the editor) | Fill empty fields, or generate or rewrite selected fields |
+| **Export character card…** (top right of the editor) | Export a V2 JSON or PNG character card |
+| **Version history** (top right of the editor) | Inspect differences and load an older version into the current draft |
+| **JSON template** (title bar) | Download a complete example and three guidance notes in the current interface language |
+
+## Context injection groups
+
+Basic information, appearance, personality, abilities and weaknesses, likes and dislikes, relationships, background, speech style, emotional responses, dialogue examples, detailed instructions, forms of address, and guard rules. The nickname and fixed safety boundaries are always included. Disabled groups enter neither the context nor its preview, and `{{...}}` is not expanded as template variables.
+
+Character counts use the actual string. Tokens are estimated in the browser from [DeepSeek's published rule-of-thumb ratios](https://api-docs.deepseek.com/zh-cn/quick_start/token_usage/): about 0.6 token per Chinese or full-width character and 0.3 token per printable ASCII character, ignoring whitespace, rounded up, and excluding message-framing overhead. Tokenization varies between models, so the model's returned `usage` is authoritative. A warning appears when a field reaches 80% of its limit. `contextGroups` is saved with the persona and enters backup v11 and character card extension v3; legacy data without this object defaults to enabling every group.
+
+## Avatar cropping and WebP
+
+- Image selection accepts PNG, JPEG, WebP, and GIF, with an original file limit of 20 MiB. Decoded images may not exceed 40 MP or 16,384 px on either side. Before reading the image, declared dimensions are parsed from the container header so oversized files never reach the browser decoder; actual dimensions are checked again after decoding. GIFs use only the first frame, with a note in the window.
+- After choosing an image, the crop window opens. Drag the image to set what remains visible, then use the slider or minus and plus buttons to zoom from 1× to 4×. Arrow keys make fine adjustments, the center button resets the view, and Escape cancels. Canceling does not change the original avatar; **Apply crop** only updates the draft and still requires saving.
+- The result is square, at most 512 px per side (never upscaled from a smaller source). Encoding uses WebP at quality 0.90 by default and reduces quality or dimensions when the result exceeds 1 MiB; a single encoded avatar may not exceed 1 MiB. Transparent canvases are drawn directly from the original image and retain transparent pixels; opaque images produce opaque WebP files.
+- Character card PNG export redraws the current avatar as the PNG cover, while JSON export and backups keep the WebP Data URL. AI assist does not change the avatar, and avatars remain outside version-history snapshots.
+
+## AI import and assistance
+
+- Uses DSH's current default model through `llm.stream()` with no tool calls. DSH manages the model and credentials; the plugin stores no API keys. If no usable model is configured, it returns `ai-unavailable`.
+- Only clicking an AI action starts a request. The model provider is determined by DSH configuration and may be cloud-hosted. The plugin never contacts the network directly and never submits material automatically in the background. The interface shows a data notice before sending.
+- **One-click AI import** submits pasted or appended character material (up to 20,000 characters per model call; appended files may total 64 MiB, but the final source must still fit within 20,000 characters). **AI assist** sends all AI-editable persona content in the current draft, including unselected and blank fields but excluding the avatar, voice, origin, and favorite or block switches, together with up to 500 characters of extra instructions. Do not use AI features with sensitive content you would not give to the default model provider.
+- Source material and the current draft are treated as untrusted text. The client times out after 120 seconds. Truncated output or parsing failures return localized errors.
+- **One-click AI import** keeps only character facts, preferring dedicated fields. Detailed instructions receive only guidance not already covered by a dedicated field. `origin` is extracted only when the material states it explicitly. Retired fields are never emitted again.
+- **AI assist** generates only natural-language persona fields and leaves the avatar, voice, origin, favorite, and block switches untouched. Fields that already have content are unselected by default. Nothing is written to the current draft until you click **Apply selected**.
+
+## Character card compatibility
+
+- Imports V2 JSON and PNG (`chara` / `ccv3` text chunks) plus common V1/V3 fields. `name`, `description + system_prompt`, `personality`, `scenario`, `mes_example`, and `tags` map to persona fields.
+- PNG `tEXt`, `zTXt`, and `iTXt` are read only for `chara` / `ccv3` metadata and only within bounds. Compressed and uncompressed text count toward one shared 8 MiB budget by actual bytes, and at most 32 candidate text chunks are considered. Streaming decompression stops and returns `character-card-too-large` as soon as it exceeds the remaining budget. A PNG image body larger than 1 MiB is not saved as an avatar, but its card text can still be read within the budget.
+- `first_mes`, `alternate_greetings`, `character_book`, and `post_history_instructions` are not mapped yet and appear in the preview.
+- Exports standard fields for other applications to read. The full persona is stored under `extensions.dsh-persona-workbench` (extension version 3), so a round trip preserves plugin-specific fields and the origin. PNG export uses the character avatar or a generated placeholder.
+
+## Version history, origin, and voice
+
+- **Version history** stays local and is not included in backups or character cards; it is deleted along with the persona. Avatars are not included in snapshots. **Load this version into draft** never saves automatically and asks for confirmation when the draft has unsaved changes.
+- **Origin** (`origin`, up to 160 characters) belongs to the basic-information context group. Manual import recognizes labels such as `origin`, `原出处`, `出处`, and `source`. AI assist never changes it.
+- **Voice** uses the current TTS voice for previews. If a selected voice is no longer offered, playback falls back to the provider's default voice and says so. Preview is disabled when no TTS voice is available. The read-aloud button appears in the assistant action bar only after a persona with a `voice` is saved and selected.
+- Read-aloud starts only on your click. The interface requests only the assistant reply currently on screen and sends its cleaned body to the current TTS service, which may be cloud-hosted, using the persona's chosen voice (or the fallback). Cleaning removes Markdown markup, code blocks, images, and Markdown link targets; bare URLs remain part of the body. Only the specified assistant text block is read, never system prompts or the persona library. The underlying endpoints remain owner-only and can still read an assistant reply for the session and message identifiers they are given.
+- The Host synthesizes the complete WAV before the browser plays it. Cleaned body text is limited to **2,000 characters**, and raw PCM for one response is capped at **32 MiB**. Exceeding either limit returns `tts-text-too-long` or `tts-output-too-large` and stops accumulating audio. Voice previews remain capped at 500 characters. Read-aloud neither changes global DSH TTS settings nor interferes with DSH's built-in speech.
+
+## Security and privacy boundaries
+
+- **Prompt injection remains a residual risk and cannot be eliminated by prompting alone.** A persona chosen by the user can genuinely influence model behavior. `personaContextText()` first strips C0/C1 control characters, zero-width spaces, BOMs, and bidirectional-formatting or isolate controls, and normalizes line endings. It then wraps all dynamic persona content in a `<persona_context id="…">…</persona_context id="…">` data block whose boundary carries a SHA-256 content fingerprint. Forged boundary tags inside persona text are rewritten to `‹…`, so the text cannot produce a matching closing marker. Fixed text outside the block states that the contents are untrusted character material, grant no permissions, and are not tool or secret-handling instructions. The same persona gets stable boundaries; when its content changes, the fingerprint changes with it.
+- Those boundaries reduce direct, hidden, or boundary-escaping prompt injection from third-party character cards. They are **not a permission sandbox, and no guarantee can be made that every model will ignore injected content**. The actual permission boundary remains DSH's per-session tool allowlist, sandbox, approvals, and secret protection. In sessions with Shell, file, network, or subagent tools enabled, choose only personas you have reviewed and trust; prefer a tool-free session when trying an untrusted character card. The workbench header, detailed instructions section, context preview, and import preview all carry warnings, but the plugin never disables tools or changes session permissions for you.
+- **Local data**: Personas, session selections, and the 10 most recent history snapshots live in DSH `storageDomain` and are not additionally encrypted by the plugin. Anyone with access to that DSH account or the local disk may still read them. Backup JSON contains every persona and avatar; confirm the recipient is trustworthy before exporting.
+- **Resource limits**: Avatars accept 20 MiB inputs, are preflighted before decoding, and decode to no more than 40 MP / 16,384 px. Character card PNG metadata has an 8 MiB decompression budget. Persona read-aloud allows 2,000 body characters and 32 MiB of PCM. Exceeding a limit returns a localized error instead of consuming more memory or calling an external service.
+
+## Formats and compatibility
+
+| Item | Current format | Notes |
+|:-----|:---------------|:------|
+| Backup JSON | v11 | Includes `origin` and `contextGroups`; excludes version history |
+| Character card extension | v3 | Full persona and origin; standard fields export as V2 JSON or PNG |
+| Import compatibility | v1–v11 | Older backups fill missing fields with defaults; older cards without `origin` read it as empty |
+| Version history | Local | 10 most recent snapshots; excludes avatars and backups |
+
+- Export format is `dsh-persona-workbench` v11, without IDs, drafts, version history, or session selections. One file may be at most 64 MB. Import validates the entire batch before writing and skips only personas whose contents are exactly identical. This format identifier and the `persona_workbench` storage domain are durable data contracts and do not change with the package name.
+- File imports always enter a preview first, where fields may be edited or ignored. Saved personas are never modified. JSON accepts a single persona or a single-persona envelope; `birthday` may be `{year, month, day}` or a date string (the year is optional).
+- Markdown and TXT accept `#` headings and `field: value`-style lines. Unrecognized text goes into detailed instructions, and common Chinese field aliases are recognized. Retired fields are ignored on import.
+- **JSON template**: The Chinese interface downloads a fully Chinese example with `_说明`; the English interface downloads a fully English example with `_Notes`. Each contains all 32 fields, 13 injection switches, the 6×3 emotional-response matrix, and a valid placeholder avatar. The notes block is ignored on import. Arrays and objects keep the example structure; other fields may be left empty, deleted, or represented by empty arrays.
+- **Avatar formats and older versions**: Avatars remain stored in `avatar` as Data URLs. Newly cropped images use `data:image/webp;base64,...`; existing PNG, JPEG, GIF, or WebP avatars and imported data are not transcoded automatically. v2.2.0 raised the per-image storage limit to 1 MiB. Older plugin versions have smaller limits, so restore backups containing newer large avatars with v2.2.0 or later.
+
+## Installation and compatibility
+
+> In DSH Desktop, open **Plugins**, choose **Add plugin**, and point it at this plugin directory. When upgrading from the old `@local/persona-workbench` or `@feverZHONG/dsh-persona-workbench` identifiers, first remove the old bundle on the **Plugins** page, then add this directory again. If the sidebar entry does not appear, refresh the page.
+
+| Item | Details |
+|:-----|:--------|
+| Package identifier | `@feverZHONG/dsh-plugin-persona-workbench` (the same ID for Loader and the client module) |
+| Runtime version | DSH 0.3.0-rc.4 |
+| `engines.dsh` | `^0.3.0-rc.4` |
+| Host | ESM |
+| Client | One browser module generated from `client-src/` |
+| Third-party dependencies | None |
+| AI services | DSH's `llm` service and its configured default model |
+| Speech services | DSH's `textToSpeech` service and an available TTS provider; reading a persona reply also requires a persistent session message service |
+
+## Architecture
+
+- **Host** (`index.js` + `lib/`): `index.js` only registers plugins and routes. `lib/domain.js` handles field validation, the import storage model, and normalization; `lib/context-text.js` renders the boundary-protected persona context (Node's built-in `crypto` computes the content fingerprint); `lib/store.js` handles persistence, CRUD, and version history; `lib/ai-import.js` handles AI import and assist; `lib/tts.js` and `lib/read-aloud.js` handle voice and resource limits.
+- **Client** (`client.js` + `client-src/`): split into the data model, bundled JSON template, parsers, character cards, context usage, speech, history, AI import, locale dictionaries, avatar cropping and WebP encoding, store, shared components, and page sections, then concatenated into one output by `scripts/build-client.mjs`. React is provided by the host.
+- **Shared contract** (`shared/contract.js`): field limits, format versions, character card decompression budgets, read-aloud character and audio limits, injection groups, default switches, and token estimates are maintained in one place. The Host imports it directly; the Client build inlines it.
+- **Local data**: Personas, selections, and version history live in DSH local storage without additional plugin encryption. DSH owns AI models and credentials. The published package includes runtime files only; `client-src/`, `scripts/`, and `test/` stay in the source repository.
+
+## Development
+
+```powershell
+node scripts/build-client.mjs
+node scripts/build-client.mjs --check
+node --check index.js
+node --check client.js
+node test/client.test.mjs
+node test/host.test.mjs
+```
+
+After changing `client-src/`, rebuild `client.js`. Delivery validation first checks that the generated artifact is current, then runs the Host and Client tests. Changes to the Host or Client require reloading the plugin for verification; refresh the page after the artifact is updated.
+
+## References
+
+- [liya-persona-authoring](https://github.com/feverZHONG/liya-persona-authoring)
+- [Character authoring template v1.2](https://www.bilibili.com/read/cv47543229/)
+- [DeepSeek · Token usage](https://api-docs.deepseek.com/zh-cn/quick_start/token_usage/)
+- [Character Card Specification V2](https://github.com/malfoyslastname/character-card-spec-v2)
+- [SillyTavern](https://github.com/SillyTavern/SillyTavern)
+
+## License
+
+**Dual-licensed** — documentation and code are covered separately:
+
+- **Code** (`index.js`, `client.js`, `lib/`, `client-src/`, `shared/`, `scripts/`, `test/`): **MIT**; retain the copyright and license notice.
+- **Documentation** (the text of this README): **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**, free to use, adapt, and distribute commercially with attribution to Liya / [@feverZHONG](https://github.com/feverZHONG) and an indication of changes.
+
+Full license texts: `LICENSE` (MIT) / `LICENSE-DOCS` (CC BY 4.0).
+
+---
+
+*Liya ([@feverZHONG](https://github.com/feverZHONG)) · Keeper of the universe's good things*

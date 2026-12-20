@@ -55,6 +55,15 @@
 .pw-previewTitle h3 { margin:0; }
 .pw-previewBody { margin:0; padding:10px; max-height:280px; overflow:auto; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
 .pw-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.pw-language { position:relative; display:inline-flex; flex:none; }
+.pw-languageButton { display:inline-flex; align-items:center; justify-content:center; gap:5px; height:32px; padding:0 9px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l2); border-radius:8px; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:12px; line-height:20px; cursor:pointer; }
+.pw-languageButton:hover, .pw-languageButton[aria-expanded="true"] { background:var(--dsw-alias-bg-layer-2); }
+.pw-languageButton:focus-visible, .pw-languageItem:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.pw-languageCode { min-width:16px; text-align:left; font-weight:500; letter-spacing:.02em; }
+.pw-languageMenu { position:absolute; z-index:20; top:calc(100% + 6px); right:0; min-width:152px; padding:4px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; background:var(--dsw-alias-bg-layer-1); box-shadow:0 8px 24px rgba(0,0,0,.16); }
+.pw-languageItem { display:flex; align-items:center; justify-content:space-between; gap:16px; width:100%; padding:8px 10px; box-sizing:border-box; border:0; border-radius:6px; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; text-align:left; white-space:nowrap; cursor:pointer; }
+.pw-languageItem:hover { background:var(--dsw-alias-bg-layer-2); }
+.pw-languageItem[aria-checked="true"] { font-weight:600; }
 .pw-btn { display:inline-flex; align-items:center; justify-content:center; height:32px; padding:0 12px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l2); border-radius:8px; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; cursor:pointer; white-space:nowrap; }
 .pw-btn:hover:not(:disabled) { background:var(--dsw-alias-bg-layer-2); }
 .pw-btn:disabled { opacity:.5; cursor:default; }

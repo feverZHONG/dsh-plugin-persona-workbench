@@ -64,6 +64,9 @@
           retryLoad: store.load,
           refreshPersonas: store.refresh,
           clearFocusPersona: store.clearFocusPersona,
+          localeSnapshot: () => ctx.locale.getSnapshot(),
+          subscribeLocale: listener => ctx.locale.subscribe(listener),
+          setLocale: id => ctx.locale.setLocale(id),
         }),
       }, PersonaWorkbenchPage))
 
