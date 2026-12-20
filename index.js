@@ -29,7 +29,7 @@ import {
   parseJsonBody,
   isOwner,
 } from './lib/http.js'
-import { runAiImport, runAiAssist } from './lib/ai-import.js'
+import { runAiImport, runAiAssist, listAiModels } from './lib/ai-import.js'
 import { createAiProgressWriter } from './lib/ai-stream.js'
 import { openPersonaStore } from './lib/store.js'
 import { previewSpeech, ttsCatalog } from './lib/tts.js'
@@ -204,6 +204,7 @@ export async function apply(ctx) {
   }, { maxBodyBytes: MAX_IMPORT_BODY_BYTES })
   registerPostRoute(ROUTES.aiImport, async (body, signal, onProgress) => await runAiImport(ctx, body, signal, onProgress), { ndjson: true })
   registerPostRoute(ROUTES.aiAssist, async (body, signal, onProgress) => await runAiAssist(ctx, body, signal, onProgress), { ndjson: true })
+  registerPostRoute(ROUTES.aiModels, async () => await listAiModels(ctx), { includeState: false })
   registerPostRoute(ROUTES.ttsPreview, async (body, signal) => await previewSpeech(ctx, body, signal), { includeState: false })
   registerPostRoute(ROUTES.ttsRead, async (body, signal) => await readPersonaMessage(ctx, store, body, signal), { includeState: false })
   registerPostRoute(ROUTES.delete, async (body) => {

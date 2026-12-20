@@ -22,6 +22,7 @@ const SECTIONS = [
   'locale.js',
   'errors.js',
   'ai-progress.js',
+  'ai-model.js',
   'avatar-crop.js',
   'store.js',
   'styles.js',

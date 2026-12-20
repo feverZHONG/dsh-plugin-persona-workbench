@@ -3006,6 +3006,14 @@ function estimateContextTokens(text) {
       'workbench.aiProgressOutput': '已收到约 {count} 字输出',
       'workbench.aiProgressElapsed': '已等待 {time}',
       'workbench.aiProgressLabel': 'AI 生成进度，无预计时间',
+      'workbench.aiModelLabel': 'AI 模型',
+      'workbench.aiModelFollowDefault': '跟随 DSH 默认模型',
+      'workbench.aiModelFollowDefaultNamed': '跟随 DSH 默认 · {model}',
+      'workbench.aiModelSavedChoice': '已保存的选择 · {model}',
+      'workbench.aiModelHint': '默认跟随 DSH 当前默认模型；若它不可用或受限，可在这里改选其他模型。选择只用于本插件的 AI 操作，不会修改 DSH 默认、当前会话模型或全局设置。',
+      'workbench.aiModelLoading': '正在读取可用模型…',
+      'workbench.aiModelEmpty': 'DSH 暂未列出可选模型；仍可先使用默认模型。',
+      'workbench.aiModelUnavailable': '暂时无法读取模型目录，仍可先使用默认模型。',
       'workbench.aiImportDirtyNotice': '当前有未保存修改，继续会替换当前编辑中的草稿。',
       'workbench.aiImported': 'AI 已填写 {count} 项，请检查并保存新的未保存草稿。',
       'workbench.aiMissingRequired': '缺少必填字段：{fields}。仍然填入后需要手动补全。',
@@ -3141,13 +3149,13 @@ function estimateContextTokens(text) {
       'error.relationshipNetworkTooLong': '关系网络中的某个字段过长。',
       'error.aiSourceRequired': '请先填写角色资料。',
       'error.aiSourceTooLong': '角色资料过长，请精简后重试。',
-      'error.aiUnavailable': '当前 DSH 没有可用的默认模型；请先在模型设置中选择默认模型。',
-      'error.aiFailed': 'AI 调用失败，请检查模型配置后重试。',
+      'error.aiUnavailable': '当前 DSH 没有可用的默认模型；请在上方选择 AI 模型，或先在模型设置中选择默认模型。',
+      'error.aiFailed': '当前 AI 模型调用失败，请检查模型配置、更换 AI 模型或稍后重试。',
       'error.aiInvalidOutput': 'AI 返回的内容无法解析为角色资料，请重试。',
       'error.aiEmpty': 'AI 没有识别到可填写的角色字段，请补充资料后重试。',
       'error.aiCancelled': 'AI 填写已取消。',
       'error.aiTimedOut': '模型服务商报告请求超时。资料仍已保留，可稍后重试。',
-      'error.aiRateLimited': '模型提供商报告额度或速率限制，请检查账户用量或稍后重试。资料仍已保留。',
+      'error.aiRateLimited': '当前 AI 模型被提供商限流或额度不足。请检查账户用量、稍后重试，或在上方更换 AI 模型。资料仍已保留。',
       'error.aiConnectionLost': '与 DSH 的连接已中断，本次 AI 结果未应用。资料仍已保留，可以重试。',
       'error.aiInvalidStream': 'AI 返回的进度或结果格式无效，本次结果未应用。请重试。',
       'error.aiTruncated': 'AI 输出被截断，请精简资料或更换默认模型后重试。',
@@ -3480,6 +3488,14 @@ function estimateContextTokens(text) {
       'workbench.aiProgressOutput': 'About {count} characters generated',
       'workbench.aiProgressElapsed': 'Waiting {time}',
       'workbench.aiProgressLabel': 'AI generation progress, no estimate',
+      'workbench.aiModelLabel': 'AI model',
+      'workbench.aiModelFollowDefault': 'Use DSH default model',
+      'workbench.aiModelFollowDefaultNamed': 'Use DSH default · {model}',
+      'workbench.aiModelSavedChoice': 'Saved selection · {model}',
+      'workbench.aiModelHint': 'The DSH current default is used unless you choose another model here. Select an alternative if it is unavailable or limited. This choice applies only to this plugin\'s AI actions; it does not change the DSH default, the current session model, or global settings.',
+      'workbench.aiModelLoading': 'Loading available models…',
+      'workbench.aiModelEmpty': 'DSH listed no selectable models; the default model is still available.',
+      'workbench.aiModelUnavailable': 'The model catalog is unavailable; the default model is still available.',
       'workbench.aiImportDirtyNotice': 'You have unsaved changes; continuing will replace the current draft.',
       'workbench.aiImported': 'AI filled {count} field(s). Review and save the new unsaved draft.',
       'workbench.aiMissingRequired': 'Missing required fields: {fields}. You will need to complete them after filling.',
@@ -3615,13 +3631,13 @@ function estimateContextTokens(text) {
       'error.relationshipNetworkTooLong': 'A relationship entry is too long.',
       'error.aiSourceRequired': 'Enter character material first.',
       'error.aiSourceTooLong': 'The character material is too long. Shorten it and try again.',
-      'error.aiUnavailable': 'No default DSH model is available. Choose a default model in the model settings first.',
-      'error.aiFailed': 'The AI call failed. Check the model configuration and try again.',
+      'error.aiUnavailable': 'No default DSH model is available. Choose an AI model above, or choose a default model in the model settings first.',
+      'error.aiFailed': 'The current AI model call failed. Check the model configuration, choose another AI model, or try again later.',
       'error.aiInvalidOutput': 'The AI response could not be parsed as persona data. Try again.',
       'error.aiEmpty': 'The AI did not recognize any persona fields. Add more material and try again.',
       'error.aiCancelled': 'AI filling was cancelled.',
       'error.aiTimedOut': 'The model provider reported a timeout. Your material is still here; try again later.',
-      'error.aiRateLimited': 'The model provider reported a usage or rate limit. Check your account usage or try again later. Your material is still here.',
+      'error.aiRateLimited': 'The provider reported a usage or rate limit for the current AI model. Check your account usage, try again later, or choose another AI model above. Your material is still here.',
       'error.aiConnectionLost': 'The connection to DSH was interrupted, so this AI result was not applied. Your material is still here; you can try again.',
       'error.aiInvalidStream': 'The AI progress or result stream was invalid. Nothing was applied. Try again.',
       'error.aiTruncated': 'The AI output was truncated. Shorten the material or choose a different default model, then try again.',
@@ -3769,6 +3785,7 @@ function estimateContextTokens(text) {
       if (payload && Number.isInteger(payload.revision)) normalized.revision = payload.revision
       if (payload && typeof payload.updatedAt === 'string') normalized.updatedAt = payload.updatedAt
       if (payload && Array.isArray(payload.history)) normalized.history = payload.history
+      if (payload && typeof payload.catalogAvailable === 'boolean') normalized.aiModels = normalizeAiModelCatalog(payload)
       return normalized
     }
 
@@ -3949,6 +3966,169 @@ function estimateContextTokens(text) {
           'aria-label': t('workbench.aiProgressLabel'),
           'aria-valuetext': stageLabel,
         }, h('div', { className: 'pw-aiProgressBar' })))
+    }
+
+    const AI_MODEL_PREFERENCE_KEY = 'dsh.persona-workbench.ai-model.v1'
+    const AI_MODEL_DEFAULT_VALUE = '__dsh_default_model__'
+
+    function normalizeAiModelRef(value) {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+      const valid = part => typeof part === 'string' && part.length > 0 && part.length <= 200 && !/[\u0000-\u001f\u007f]/.test(part)
+      if (!valid(value.provider) || !valid(value.model)) return null
+      return { provider: value.provider, model: value.model }
+    }
+
+    function aiModelStorage(storage) {
+      if (storage !== undefined) return storage
+      try {
+        return globalThis.localStorage
+      } catch {
+        return null
+      }
+    }
+
+    function readAiModelPreference(storage) {
+      try {
+        const target = aiModelStorage(storage)
+        if (target === null || typeof target?.getItem !== 'function') return null
+        const raw = target.getItem(AI_MODEL_PREFERENCE_KEY)
+        if (typeof raw !== 'string' || raw.length === 0 || raw.length > 1000) return null
+        return normalizeAiModelRef(JSON.parse(raw))
+      } catch {
+        return null
+      }
+    }
+
+    function writeAiModelPreference(choice, storage) {
+      try {
+        const target = aiModelStorage(storage)
+        if (target === null) return
+        const normalized = normalizeAiModelRef(choice)
+        if (normalized === null) {
+          if (typeof target.removeItem === 'function') target.removeItem(AI_MODEL_PREFERENCE_KEY)
+        } else if (typeof target.setItem === 'function') {
+          target.setItem(AI_MODEL_PREFERENCE_KEY, JSON.stringify(normalized))
+        }
+      } catch {
+        // Storage can be unavailable or read-only; the in-memory choice still works.
+      }
+    }
+
+    function normalizeAiModelCatalog(payload) {
+      const empty = { catalogAvailable: false, providers: [], defaultSelection: null }
+      if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return empty
+      const providers = []
+      const seenProviders = new Set()
+      if (Array.isArray(payload.providers)) {
+        for (const provider of payload.providers.slice(0, 100)) {
+          if (provider === null || typeof provider !== 'object' || Array.isArray(provider)) continue
+          if (typeof provider.id !== 'string' || provider.id.length === 0 || provider.id.length > 200 || seenProviders.has(provider.id)) continue
+          seenProviders.add(provider.id)
+          const models = []
+          const seenModels = new Set()
+          if (Array.isArray(provider.models)) {
+            for (const model of provider.models.slice(0, 500)) {
+              if (model === null || typeof model !== 'object' || Array.isArray(model)) continue
+              if (typeof model.id !== 'string' || model.id.length === 0 || model.id.length > 200 || seenModels.has(model.id)) continue
+              seenModels.add(model.id)
+              models.push({
+                id: model.id,
+                name: typeof model.name === 'string' && model.name.trim().length > 0 ? model.name.slice(0, 300) : model.id,
+              })
+            }
+          }
+          if (models.length === 0) continue
+          providers.push({
+            id: provider.id,
+            name: typeof provider.name === 'string' && provider.name.trim().length > 0 ? provider.name.slice(0, 300) : provider.id,
+            models,
+          })
+        }
+      }
+      const rawDefault = normalizeAiModelRef(payload.defaultSelection)
+      const defaultSelection = rawDefault === null ? null : {
+        ...rawDefault,
+        available: providers.some(provider => provider.id === rawDefault.provider
+          && provider.models.some(model => model.id === rawDefault.model)),
+      }
+      return { catalogAvailable: payload.catalogAvailable === true, providers, defaultSelection }
+    }
+
+    function aiModelOptionValue(choice) {
+      const normalized = normalizeAiModelRef(choice)
+      return normalized === null ? AI_MODEL_DEFAULT_VALUE : JSON.stringify(normalized)
+    }
+
+    function parseAiModelOptionValue(value) {
+      if (value === AI_MODEL_DEFAULT_VALUE) return null
+      try {
+        return normalizeAiModelRef(JSON.parse(value))
+      } catch {
+        return null
+      }
+    }
+
+    function aiModelInCatalog(catalog, choice) {
+      const normalized = normalizeAiModelRef(choice)
+      if (normalized === null) return false
+      return catalog.providers.some(provider => provider.id === normalized.provider
+        && provider.models.some(model => model.id === normalized.model))
+    }
+
+    function aiModelDisplayName(catalog, choice) {
+      const normalized = normalizeAiModelRef(choice)
+      if (normalized === null) return ''
+      const provider = catalog.providers.find(item => item.id === normalized.provider)
+      const model = provider?.models.find(item => item.id === normalized.model)
+      if (provider !== undefined && model !== undefined) return `${provider.name} · ${model.name}`
+      return `${normalized.provider} · ${normalized.model}`
+    }
+
+    function aiModelRequestSelection(choice) {
+      const normalized = normalizeAiModelRef(choice)
+      return normalized === null ? undefined : { provider: normalized.provider, model: normalized.model }
+    }
+
+    function AiModelPicker(props) {
+      const { catalog, status, choice, disabled, onChoose, t } = props
+      const selected = normalizeAiModelRef(choice)
+      const listed = selected !== null && aiModelInCatalog(catalog, selected)
+      const ready = status === 'ready' && catalog.catalogAvailable === true
+      const hint = status === 'loading'
+        ? t('workbench.aiModelLoading')
+        : ready && catalog.providers.length > 0
+          ? t('workbench.aiModelHint')
+          : ready
+            ? t('workbench.aiModelEmpty')
+            : t('workbench.aiModelUnavailable')
+      const defaultLabel = catalog.defaultSelection === null
+        ? t('workbench.aiModelFollowDefault')
+        : t('workbench.aiModelFollowDefaultNamed', { model: aiModelDisplayName(catalog, catalog.defaultSelection) })
+      const options = [h('option', { key: AI_MODEL_DEFAULT_VALUE, value: AI_MODEL_DEFAULT_VALUE }, defaultLabel)]
+      if (selected !== null && !listed) {
+        options.push(h('option', { key: AI_MODEL_DEFAULT_VALUE + ':saved', value: aiModelOptionValue(selected) },
+          t('workbench.aiModelSavedChoice', { model: aiModelDisplayName(catalog, selected) })))
+      }
+      if (catalog.catalogAvailable === true) {
+        for (const provider of catalog.providers) {
+          options.push(h('optgroup', { key: provider.id, label: provider.name },
+            provider.models.map(model => h('option', {
+              key: `${provider.id}:${model.id}`,
+              value: aiModelOptionValue({ provider: provider.id, model: model.id }),
+            }, model.name))))
+        }
+      }
+      return h('div', { className: 'pw-field pw-aiModelField' },
+        h('label', { htmlFor: 'pw-ai-model' }, h('span', null, t('workbench.aiModelLabel'))),
+        h('select', {
+          id: 'pw-ai-model',
+          className: 'pw-input',
+          value: aiModelOptionValue(selected),
+          disabled,
+          'aria-describedby': 'pw-ai-model-hint',
+          onChange: (event) => { onChoose(parseAiModelOptionValue(event.target.value)) },
+        }, options),
+        h('p', { id: 'pw-ai-model-hint', className: 'pw-hint' }, hint))
     }
 
     const AVATAR_DEFAULT_VIEW = { zoom: 1, centerX: 0.5, centerY: 0.5 }
@@ -4513,7 +4693,8 @@ function estimateContextTokens(text) {
           if (signal?.aborted || (error && error.name === 'AbortError')) throw errorWithCode('ai-cancelled')
           throw errorWithCode('ai-connection-lost')
         }
-        return readAiProgressResponse(response, onProgress, signal)
+        const text = await readAiProgressResponse(response, onProgress, signal)
+        return { text }
       }
 
       function readState() {
@@ -4587,6 +4768,15 @@ function estimateContextTokens(text) {
         }),
         aiImportPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-import`, input, onProgress, signal),
         aiAssistPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-assist`, input, onProgress, signal),
+        aiModels: async (signal) => {
+          const payload = await request(`${BASE}/ai/models`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: '{}',
+            signal,
+          })
+          return payload.aiModels
+        },
         personaHistory: (id, signal) => request(`${BASE}/personas/history`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
@@ -6416,7 +6606,7 @@ function estimateContextTokens(text) {
     }
 
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, localeSnapshot, subscribeLocale, setLocale: setDshLocale, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, aiModels: loadAiModels, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, localeSnapshot, subscribeLocale, setLocale: setDshLocale, t } = props
       const localeState = useSyncExternalStore(subscribeLocale, localeSnapshot, localeSnapshot)
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
@@ -6437,6 +6627,9 @@ function estimateContextTokens(text) {
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
       const [aiAssist, setAiAssist] = useState(null)
+      const [aiModelCatalog, setAiModelCatalog] = useState(() => normalizeAiModelCatalog(null))
+      const [aiModelStatus, setAiModelStatus] = useState('loading')
+      const [aiModelChoice, setAiModelChoice] = useState(() => readAiModelPreference())
       const [history, setHistory] = useState(null)
       const [historyRevision, setHistoryRevision] = useState(null)
       const [historyRestoreConfirm, setHistoryRestoreConfirm] = useState(false)
@@ -6488,6 +6681,26 @@ function estimateContextTokens(text) {
       const aiAssistOpen = aiAssist !== null
       const aiAssistPendingActive = aiAssist !== null && aiAssist.pending !== null
       const aiAssistBusyState = busy === 'ai-assist'
+
+      useEffect(() => {
+        const controller = new AbortController()
+        loadAiModels(controller.signal).then((catalog) => {
+          if (controller.signal.aborted) return
+          const normalized = normalizeAiModelCatalog(catalog)
+          setAiModelCatalog(normalized)
+          setAiModelStatus('ready')
+          setAiModelChoice(current => {
+            if (current !== null && !aiModelInCatalog(normalized, current)) {
+              writeAiModelPreference(null)
+              return null
+            }
+            return current
+          })
+        }).catch(() => {
+          if (!controller.signal.aborted) setAiModelStatus('error')
+        })
+        return () => controller.abort()
+      }, [loadAiModels])
 
       // Keep unsaved work across main-panel navigation; the plugin-level unload guard
       // below the component also protects this remembered draft.
@@ -7320,6 +7533,18 @@ function estimateContextTokens(text) {
         }, 0)
       }
 
+      const chooseAiModel = (next) => {
+        const normalized = normalizeAiModelRef(next)
+        setAiModelChoice(normalized)
+        writeAiModelPreference(normalized)
+        setAiImport(current => current === null || current.pending !== null
+          ? current
+          : { ...current, error: null })
+        setAiAssist(current => current === null || current.pending !== null
+          ? current
+          : { ...current, error: null })
+      }
+
       const startAiImport = async () => {
         if (aiImport === null || busy !== null || pending > 0 || aiFilesBusy) return
         const source = aiImport.source.trim()
@@ -7340,7 +7565,10 @@ function estimateContextTokens(text) {
         })
         try {
           const response = await aiImportPersona(
-            buildAiImportPayload(source, t),
+            {
+              ...buildAiImportPayload(source, t),
+              aiModel: aiModelRequestSelection(aiModelChoice),
+            },
             (progress) => {
               if (aiAbortRef.current !== controller) return
               setAiImport(current => current === null ? current : { ...current, progress })
@@ -7720,7 +7948,7 @@ function estimateContextTokens(text) {
         })
         try {
           const response = await aiAssistPersona(
-            payload,
+            { ...payload, aiModel: aiModelRequestSelection(aiModelChoice) },
             (progress) => {
               if (aiAssistAbortRef.current !== controller) return
               setAiAssist(current => current === null ? current : { ...current, progress })
@@ -8184,9 +8412,17 @@ function estimateContextTokens(text) {
             h('p', { id: 'pw-ai-hint', className: 'pw-hint' }, t('workbench.aiImportHint')),
             h('div', { className: 'pw-callout', role: 'note' },
               h('p', null, t('workbench.aiImportPrivacy'))),
-            aiPending === null
-              ? h('div', { className: 'pw-aiBody' },
-                h('div', { className: 'pw-field' },
+                aiPending === null
+                  ? h('div', { className: 'pw-aiBody' },
+                    h(AiModelPicker, {
+                      catalog: aiModelCatalog,
+                      status: aiModelStatus,
+                      choice: aiModelChoice,
+                      disabled: aiBlocked,
+                      onChoose: chooseAiModel,
+                      t,
+                    }),
+                    h('div', { className: 'pw-field' },
                   h('label', { htmlFor: 'pw-ai-source' },
                     h('span', null, t('workbench.aiImportSourceLabel')),
                     h('span', { className: 'pw-counter' }, `${aiImport.source.length}/${AI_SOURCE_MAX}`)),
@@ -8393,9 +8629,17 @@ function estimateContextTokens(text) {
             h('p', { className: 'pw-hint' }, t('workbench.aiAssistHint')),
             h('div', { className: 'pw-callout', role: 'note' },
               h('p', null, t('workbench.aiAssistPrivacy'))),
-            assistPending === null
-              ? h('div', { className: 'pw-aiBody' },
-                h('div', { className: 'pw-field' },
+                assistPending === null
+                  ? h('div', { className: 'pw-aiBody' },
+                    h(AiModelPicker, {
+                      catalog: aiModelCatalog,
+                      status: aiModelStatus,
+                      choice: aiModelChoice,
+                      disabled: assistBlocked,
+                      onChoose: chooseAiModel,
+                      t,
+                    }),
+                    h('div', { className: 'pw-field' },
                   h('label', { htmlFor: 'pw-ai-assist-scope' },
                     h('span', null, t('workbench.aiAssistScope'))),
                   h('select', {
@@ -8966,6 +9210,7 @@ function estimateContextTokens(text) {
           previewPersona: store.previewPersona,
           aiImportPersona: store.aiImportPersona,
           aiAssistPersona: store.aiAssistPersona,
+          aiModels: store.aiModels,
           personaHistory: store.personaHistory,
           importPersonas: store.importPersonas,
           deletePersona: store.deletePersona,
@@ -9072,6 +9317,16 @@ function estimateContextTokens(text) {
         normalizeAiProgress,
         formatAiElapsed,
         readAiProgressResponse,
+        normalizeAiModelRef,
+        readAiModelPreference,
+        writeAiModelPreference,
+        normalizeAiModelCatalog,
+        aiModelOptionValue,
+        parseAiModelOptionValue,
+        aiModelInCatalog,
+        aiModelDisplayName,
+        aiModelRequestSelection,
+        AiModelPicker,
       },
     }
   },

@@ -1,5 +1,5 @@
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, localeSnapshot, subscribeLocale, setLocale: setDshLocale, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, aiModels: loadAiModels, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, localeSnapshot, subscribeLocale, setLocale: setDshLocale, t } = props
       const localeState = useSyncExternalStore(subscribeLocale, localeSnapshot, localeSnapshot)
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
@@ -20,6 +20,9 @@
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
       const [aiAssist, setAiAssist] = useState(null)
+      const [aiModelCatalog, setAiModelCatalog] = useState(() => normalizeAiModelCatalog(null))
+      const [aiModelStatus, setAiModelStatus] = useState('loading')
+      const [aiModelChoice, setAiModelChoice] = useState(() => readAiModelPreference())
       const [history, setHistory] = useState(null)
       const [historyRevision, setHistoryRevision] = useState(null)
       const [historyRestoreConfirm, setHistoryRestoreConfirm] = useState(false)
@@ -71,6 +74,26 @@
       const aiAssistOpen = aiAssist !== null
       const aiAssistPendingActive = aiAssist !== null && aiAssist.pending !== null
       const aiAssistBusyState = busy === 'ai-assist'
+
+      useEffect(() => {
+        const controller = new AbortController()
+        loadAiModels(controller.signal).then((catalog) => {
+          if (controller.signal.aborted) return
+          const normalized = normalizeAiModelCatalog(catalog)
+          setAiModelCatalog(normalized)
+          setAiModelStatus('ready')
+          setAiModelChoice(current => {
+            if (current !== null && !aiModelInCatalog(normalized, current)) {
+              writeAiModelPreference(null)
+              return null
+            }
+            return current
+          })
+        }).catch(() => {
+          if (!controller.signal.aborted) setAiModelStatus('error')
+        })
+        return () => controller.abort()
+      }, [loadAiModels])
 
       // Keep unsaved work across main-panel navigation; the plugin-level unload guard
       // below the component also protects this remembered draft.
@@ -903,6 +926,18 @@
         }, 0)
       }
 
+      const chooseAiModel = (next) => {
+        const normalized = normalizeAiModelRef(next)
+        setAiModelChoice(normalized)
+        writeAiModelPreference(normalized)
+        setAiImport(current => current === null || current.pending !== null
+          ? current
+          : { ...current, error: null })
+        setAiAssist(current => current === null || current.pending !== null
+          ? current
+          : { ...current, error: null })
+      }
+
       const startAiImport = async () => {
         if (aiImport === null || busy !== null || pending > 0 || aiFilesBusy) return
         const source = aiImport.source.trim()
@@ -923,7 +958,10 @@
         })
         try {
           const response = await aiImportPersona(
-            buildAiImportPayload(source, t),
+            {
+              ...buildAiImportPayload(source, t),
+              aiModel: aiModelRequestSelection(aiModelChoice),
+            },
             (progress) => {
               if (aiAbortRef.current !== controller) return
               setAiImport(current => current === null ? current : { ...current, progress })
@@ -1303,7 +1341,7 @@
         })
         try {
           const response = await aiAssistPersona(
-            payload,
+            { ...payload, aiModel: aiModelRequestSelection(aiModelChoice) },
             (progress) => {
               if (aiAssistAbortRef.current !== controller) return
               setAiAssist(current => current === null ? current : { ...current, progress })
@@ -1767,9 +1805,17 @@
             h('p', { id: 'pw-ai-hint', className: 'pw-hint' }, t('workbench.aiImportHint')),
             h('div', { className: 'pw-callout', role: 'note' },
               h('p', null, t('workbench.aiImportPrivacy'))),
-            aiPending === null
-              ? h('div', { className: 'pw-aiBody' },
-                h('div', { className: 'pw-field' },
+                aiPending === null
+                  ? h('div', { className: 'pw-aiBody' },
+                    h(AiModelPicker, {
+                      catalog: aiModelCatalog,
+                      status: aiModelStatus,
+                      choice: aiModelChoice,
+                      disabled: aiBlocked,
+                      onChoose: chooseAiModel,
+                      t,
+                    }),
+                    h('div', { className: 'pw-field' },
                   h('label', { htmlFor: 'pw-ai-source' },
                     h('span', null, t('workbench.aiImportSourceLabel')),
                     h('span', { className: 'pw-counter' }, `${aiImport.source.length}/${AI_SOURCE_MAX}`)),
@@ -1976,9 +2022,17 @@
             h('p', { className: 'pw-hint' }, t('workbench.aiAssistHint')),
             h('div', { className: 'pw-callout', role: 'note' },
               h('p', null, t('workbench.aiAssistPrivacy'))),
-            assistPending === null
-              ? h('div', { className: 'pw-aiBody' },
-                h('div', { className: 'pw-field' },
+                assistPending === null
+                  ? h('div', { className: 'pw-aiBody' },
+                    h(AiModelPicker, {
+                      catalog: aiModelCatalog,
+                      status: aiModelStatus,
+                      choice: aiModelChoice,
+                      disabled: assistBlocked,
+                      onChoose: chooseAiModel,
+                      t,
+                    }),
+                    h('div', { className: 'pw-field' },
                   h('label', { htmlFor: 'pw-ai-assist-scope' },
                     h('span', null, t('workbench.aiAssistScope'))),
                   h('select', {

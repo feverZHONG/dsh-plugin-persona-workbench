@@ -35,5 +35,6 @@
       if (payload && Number.isInteger(payload.revision)) normalized.revision = payload.revision
       if (payload && typeof payload.updatedAt === 'string') normalized.updatedAt = payload.updatedAt
       if (payload && Array.isArray(payload.history)) normalized.history = payload.history
+      if (payload && typeof payload.catalogAvailable === 'boolean') normalized.aiModels = normalizeAiModelCatalog(payload)
       return normalized
     }

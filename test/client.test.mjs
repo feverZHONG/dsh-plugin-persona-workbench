@@ -74,6 +74,15 @@ const {
   normalizeAiProgress,
   formatAiElapsed,
   readAiProgressResponse,
+  normalizeAiModelRef,
+  readAiModelPreference,
+  writeAiModelPreference,
+  normalizeAiModelCatalog,
+  aiModelOptionValue,
+  parseAiModelOptionValue,
+  aiModelInCatalog,
+  aiModelDisplayName,
+  aiModelRequestSelection,
 } = module.__test
 
 const localeKeys = Object.keys(locales.zh).sort()
@@ -1510,19 +1519,128 @@ const ndjsonHeaders = { 'content-type': 'application/x-ndjson; charset=utf-8' }
     const store = createWorkbenchStore()
     const seenImport = []
     const signal = new AbortController().signal
-    assert.equal(await store.aiImportPersona({ source: 'm' }, progress => seenImport.push(progress), signal), '{"ok":true}')
+    const aiModel = { provider: 'deepseek', model: 'deepseek-chat' }
+    assert.deepEqual(await store.aiImportPersona({ source: 'm', aiModel }, progress => seenImport.push(progress), signal), { text: '{"ok":true}' })
     assert.equal(seenImport.at(-1).outputChars, 4)
     assert.equal(fetchCalls[0].url, 'persona-workbench/personas/ai-import')
     assert.equal(fetchCalls[0].init.method, 'POST')
     assert.equal(fetchCalls[0].init.signal, signal)
     assert.equal(fetchCalls[0].init.headers.accept.includes('application/x-ndjson'), true)
+    assert.deepEqual(JSON.parse(fetchCalls[0].init.body).aiModel, aiModel)
     const seenAssist = []
-    assert.equal(await store.aiAssistPersona({ fields: ['name'] }, progress => seenAssist.push(progress), signal), '{"ok":true}')
+    assert.deepEqual(await store.aiAssistPersona({ fields: ['name'], aiModel }, progress => seenAssist.push(progress), signal), { text: '{"ok":true}' })
     assert.equal(seenAssist[0].stage, 'waiting')
     assert.equal(fetchCalls[1].url, 'persona-workbench/personas/ai-assist')
+    assert.deepEqual(JSON.parse(fetchCalls[1].init.body).aiModel, aiModel)
     store.dispose()
   } finally {
     globalThis.fetch = streamedFetch
+  }
+}
+
+// The optional model picker stores only provider/model ids locally and never mutates DSH settings.
+assert.deepEqual(normalizeAiModelRef({ provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' }), {
+  provider: 'deepseek',
+  model: 'deepseek-chat',
+})
+for (const invalid of [
+  null,
+  [],
+  { provider: '', model: 'm' },
+  { provider: 'p', model: '' },
+  { provider: 'p\n', model: 'm' },
+  { provider: 'p'.repeat(201), model: 'm' },
+]) {
+  assert.equal(normalizeAiModelRef(invalid), null)
+}
+{
+  const values = new Map()
+  const storage = {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
+  }
+  assert.equal(readAiModelPreference(storage), null)
+  writeAiModelPreference({ provider: 'deepseek', model: 'deepseek-chat' }, storage)
+  assert.deepEqual(readAiModelPreference(storage), { provider: 'deepseek', model: 'deepseek-chat' })
+  assert.equal([...values.values()][0].includes('reasoning'), false)
+  writeAiModelPreference(null, storage)
+  assert.equal(values.size, 0)
+  values.set('dsh.persona-workbench.ai-model.v1', '{bad JSON')
+  assert.equal(readAiModelPreference(storage), null)
+  values.clear()
+  const throwing = {
+    getItem() { throw new Error('blocked') },
+    setItem() { throw new Error('blocked') },
+    removeItem() { throw new Error('blocked') },
+  }
+  assert.equal(readAiModelPreference(throwing), null)
+  assert.doesNotThrow(() => writeAiModelPreference({ provider: 'p', model: 'm' }, throwing))
+  assert.doesNotThrow(() => writeAiModelPreference(null, throwing))
+}
+{
+  const catalog = normalizeAiModelCatalog({
+    catalogAvailable: true,
+    providers: [
+      {
+        id: 'minimax',
+        name: 'MiniMax',
+        apiKey: 'must-not-reach-the-client-model',
+        models: [
+          { id: 'MiniMax-M4', name: 'MiniMax-M4', endpoint: 'https://secret.invalid' },
+          { id: 'MiniMax-M4', name: 'Duplicate' },
+          { id: '', name: 'invalid' },
+        ],
+      },
+      { id: 'deepseek', name: '', models: [{ id: 'deepseek-chat', name: '' }] },
+      { id: 'broken', name: 'Broken', models: [] },
+      { id: 'minimax', name: 'Duplicate provider', models: [{ id: 'other', name: 'Other' }] },
+    ],
+    defaultSelection: { provider: 'minimax', model: 'MiniMax-M4', available: false, reasoningEffort: 'high' },
+  })
+  assert.deepEqual(catalog.providers, [
+    { id: 'minimax', name: 'MiniMax', models: [{ id: 'MiniMax-M4', name: 'MiniMax-M4' }] },
+    { id: 'deepseek', name: 'deepseek', models: [{ id: 'deepseek-chat', name: 'deepseek-chat' }] },
+  ])
+  assert.deepEqual(catalog.defaultSelection, { provider: 'minimax', model: 'MiniMax-M4', available: true })
+  assert.equal(JSON.stringify(catalog).includes('secret.invalid'), false)
+  assert.equal(JSON.stringify(catalog).includes('apiKey'), false)
+  assert.equal(aiModelInCatalog(catalog, { provider: 'deepseek', model: 'deepseek-chat' }), true)
+  assert.equal(aiModelInCatalog(catalog, { provider: 'deepseek', model: 'retired' }), false)
+  assert.equal(aiModelDisplayName(catalog, { provider: 'deepseek', model: 'deepseek-chat' }), 'deepseek · deepseek-chat')
+  assert.equal(aiModelDisplayName(catalog, { provider: 'gone', model: 'old' }), 'gone · old')
+  const choice = { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' }
+  assert.equal(aiModelOptionValue(choice), '{"provider":"deepseek","model":"deepseek-chat"}')
+  assert.deepEqual(parseAiModelOptionValue(aiModelOptionValue(choice)), { provider: 'deepseek', model: 'deepseek-chat' })
+  assert.equal(parseAiModelOptionValue(aiModelOptionValue(null)), null)
+  assert.equal(parseAiModelOptionValue('not-json'), null)
+  assert.deepEqual(aiModelRequestSelection(choice), { provider: 'deepseek', model: 'deepseek-chat' })
+  assert.equal(aiModelRequestSelection(null), undefined)
+  assert.deepEqual(normalizeAiModelCatalog(null), { catalogAvailable: false, providers: [], defaultSelection: null })
+}
+{
+  const before = globalThis.fetch
+  let requested = null
+  globalThis.fetch = async (url, init) => {
+    requested = { url, init }
+    return new Response(JSON.stringify({
+      catalogAvailable: true,
+      providers: [{ id: 'deepseek', name: 'DeepSeek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] }],
+      defaultSelection: { provider: 'minimax', model: 'MiniMax-M4', available: false },
+    }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  try {
+    const store = createWorkbenchStore()
+    const catalog = await store.aiModels()
+    assert.equal(catalog.catalogAvailable, true)
+    assert.equal(catalog.providers[0].models[0].name, 'DeepSeek Chat')
+    assert.equal(catalog.defaultSelection.available, false)
+    assert.equal(requested.url, 'persona-workbench/ai/models')
+    assert.equal(requested.init.method, 'POST')
+    assert.equal(requested.init.body, '{}')
+    store.dispose()
+  } finally {
+    globalThis.fetch = before
   }
 }
 

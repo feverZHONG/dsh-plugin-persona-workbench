@@ -64,7 +64,8 @@
           if (signal?.aborted || (error && error.name === 'AbortError')) throw errorWithCode('ai-cancelled')
           throw errorWithCode('ai-connection-lost')
         }
-        return readAiProgressResponse(response, onProgress, signal)
+        const text = await readAiProgressResponse(response, onProgress, signal)
+        return { text }
       }
 
       function readState() {
@@ -138,6 +139,15 @@
         }),
         aiImportPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-import`, input, onProgress, signal),
         aiAssistPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-assist`, input, onProgress, signal),
+        aiModels: async (signal) => {
+          const payload = await request(`${BASE}/ai/models`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: '{}',
+            signal,
+          })
+          return payload.aiModels
+        },
         personaHistory: (id, signal) => request(`${BASE}/personas/history`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },

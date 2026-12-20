@@ -17,6 +17,7 @@ const PREVIEW = '/persona-workbench/personas/preview'
 const IMPORT = '/persona-workbench/personas/import'
 const AI_IMPORT = '/persona-workbench/personas/ai-import'
 const AI_ASSIST = '/persona-workbench/personas/ai-assist'
+const AI_MODELS = '/persona-workbench/ai/models'
 const HISTORY = '/persona-workbench/personas/history'
 const DELETE = '/persona-workbench/personas/delete'
 const SELECT = '/persona-workbench/sessions/select'
@@ -1637,6 +1638,111 @@ assert.equal(cancelledStream.raw.length, writesBeforeClose)
   assert.equal(res.writes.length, countAtFinish)
   assert.equal(res.writes.some(event => event.text === 'duplicate'), false)
 }
+
+// The model picker reads a credential-free catalog and can bypass an unusable DSH default.
+{
+  const modelRuntime = await createRuntime(undefined, {
+    agentDefaultModel: { currentSelection: () => ({ provider: 'minimax', model: 'MiniMax-M4', reasoningEffort: 'high' }) },
+    llm: {
+      listProviders: () => [
+        { id: 'minimax', name: 'MiniMax', baseURL: 'https://secret.invalid', apiKey: 'must-not-leak' },
+        { id: 'deepseek', name: 'DeepSeek' },
+        { id: 'broken', name: 'Broken provider' },
+        { id: 'minimax', name: 'Duplicate provider' },
+      ],
+      listModels: async (provider) => {
+        if (provider === 'broken') throw new Error('provider details must not cross the route')
+        if (provider === 'minimax') return [
+          { id: 'MiniMax-M4', name: 'MiniMax-M4', provider: 'minimax', baseURL: 'https://secret.invalid' },
+          { id: 'MiniMax-M4', name: 'Duplicate model' },
+          { id: '', name: 'Invalid' },
+          { id: 'other', name: '' },
+        ]
+        return [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }]
+      },
+    },
+  })
+  const catalogRoute = modelRuntime.routes.get(AI_MODELS)
+  assert.ok(catalogRoute)
+  result = await request(catalogRoute, 'POST', {})
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.body, {
+    catalogAvailable: true,
+    providers: [
+      { id: 'minimax', name: 'MiniMax', models: [{ id: 'MiniMax-M4', name: 'MiniMax-M4' }, { id: 'other', name: 'other' }] },
+      { id: 'deepseek', name: 'DeepSeek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] },
+    ],
+    defaultSelection: { provider: 'minimax', model: 'MiniMax-M4', available: true },
+  })
+  assert.equal(JSON.stringify(result.body).includes('secret.invalid'), false)
+  assert.equal(JSON.stringify(result.body).includes('must-not-leak'), false)
+  assert.equal(JSON.stringify(result.body).includes('high'), false)
+
+  const unavailableDefault = await createRuntime(undefined, {
+    agentDefaultModel: { currentSelection: () => ({ provider: 'minimax', model: 'retired-model' }) },
+    llm: {
+      listProviders: () => [{ id: 'deepseek', name: 'DeepSeek' }],
+      listModels: async () => [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }],
+    },
+  })
+  result = await request(unavailableDefault.routes.get(AI_MODELS), 'POST', {})
+  assert.deepEqual(result.body.defaultSelection, { provider: 'minimax', model: 'retired-model', available: false })
+  result = await request(aiRuntime.routes.get(AI_MODELS), 'POST', {})
+  assert.deepEqual(result.body, {
+    catalogAvailable: false,
+    providers: [],
+    defaultSelection: { provider: 'test-provider', model: 'test-model', available: false },
+  })
+}
+
+// An explicit model needs no global default; omitted reasoning effort uses that model's own default.
+let explicitModelCapture = null
+const explicitModelRuntime = await createRuntime(undefined, {
+  llm: {
+    stream: (options) => {
+      explicitModelCapture = options
+      return (async function* () {
+        yield { type: 'text-delta', index: 0, text: JSON.stringify(aiModelOutput) }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    },
+  },
+})
+result = await request(explicitModelRuntime.routes.get(AI_IMPORT), 'POST', {
+  ...aiBody,
+  aiModel: { provider: 'deepseek', model: 'deepseek-chat' },
+})
+assert.equal(result.status, 200)
+assert.deepEqual(JSON.parse(result.body.text), aiModelOutput)
+assert.equal(explicitModelCapture.provider, 'deepseek')
+assert.equal(explicitModelCapture.model, 'deepseek-chat')
+assert.equal(Object.prototype.hasOwnProperty.call(explicitModelCapture, 'reasoningEffort'), false)
+
+const selectedAssistStream = streamingRequest(assistRuntime.routes.get(AI_ASSIST), {
+  ...assistBody,
+  aiModel: { provider: 'deepseek', model: 'deepseek-chat' },
+})
+await selectedAssistStream.promise
+assert.deepEqual(JSON.parse(selectedAssistStream.events.at(-1).text), assistModelOutput)
+assert.equal(assistCaptured.provider, 'deepseek')
+assert.equal(assistCaptured.model, 'deepseek-chat')
+assert.equal(Object.prototype.hasOwnProperty.call(assistCaptured, 'reasoningEffort'), false)
+
+for (const aiModel of [
+  [],
+  'deepseek',
+  { provider: '', model: 'm' },
+  { provider: 'p', model: 'm', apiKey: 'nope' },
+  { provider: 'p\n', model: 'm' },
+  { provider: 'p'.repeat(201), model: 'm' },
+]) {
+  result = await request(explicitModelRuntime.routes.get(AI_IMPORT), 'POST', { ...aiBody, aiModel })
+  assert.equal(result.status, 400)
+  assert.equal(result.body.code, 'invalid-request')
+}
+result = await request(explicitModelRuntime.routes.get(AI_IMPORT), 'POST', aiBody)
+assert.equal(result.status, 503)
+assert.equal(result.body.code, 'ai-unavailable')
 
 // Import accepts payloads larger than the normal 64 KB request limit.
 const largeRuntime = await createRuntime(undefined)
