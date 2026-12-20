@@ -73,7 +73,7 @@
       const fields = contextFieldUsage(draft, t)
       const groups = normalizeContextGroups(draft.contextGroups)
       return {
-        characters: previewText.length,
+        characters: Array.from(previewText).length,
         tokens: estimateContextTokens(previewText),
         activeGroups: CONTEXT_GROUPS.filter(key => groups[key] !== false).length,
         totalGroups: CONTEXT_GROUPS.length,

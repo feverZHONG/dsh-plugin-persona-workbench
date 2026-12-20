@@ -13,6 +13,7 @@
       const [actionError, setActionError] = useState(null)
       const [notice, setNotice] = useState(null)
       const [previewText, setPreviewText] = useState(null)
+      const [previewError, setPreviewError] = useState(null)
       const [query, setQuery] = useState('')
       const [favoritesOnly, setFavoritesOnly] = useState(false)
       const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerName: '', voices: [], availability: 'unavailable' })
@@ -36,6 +37,8 @@
       const profileInputRef = useRef(null)
       const avatarInputRef = useRef(null)
       const avatarButtonRef = useRef(null)
+      const previewTriggerRef = useRef(null)
+      const previewPanelRef = useRef(null)
       const focusDeleteAfterCancelRef = useRef(false)
       const aiAbortRef = useRef(null)
       const aiFileInputRef = useRef(null)
@@ -187,7 +190,12 @@
 
       useEffect(() => {
         setPreviewText(null)
+        setPreviewError(null)
       }, [selectedId, creating, draft])
+
+      useEffect(() => {
+        if (actionError !== null || notice !== null) setPreviewError(null)
+      }, [actionError, notice])
 
       useEffect(() => {
         setAvatarError(null)
@@ -548,14 +556,15 @@
         const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
         const validationIssue = validateDraft(draft)
+        setPreviewError(null)
+        setActionError(null)
+        setNotice(null)
         if (validationIssue !== null) {
-          setActionError(errorWithCode(validationIssue))
+          setPreviewError(errorWithCode(validationIssue))
           return
         }
         setPreviewText(null)
         setBusy('preview')
-        setActionError(null)
-        setNotice(null)
         try {
           const payload = await previewPersona({
             name,
@@ -589,15 +598,26 @@
             prompt,
           })
           if (typeof payload.text !== 'string') {
-            setActionError(errorWithCode('generic'))
+            setPreviewError(errorWithCode('generic'))
             return
           }
           setPreviewText(payload.text)
+          window.requestAnimationFrame(() => {
+            if (previewPanelRef.current !== null) previewPanelRef.current.focus()
+          })
         } catch (error) {
-          setActionError(error)
+          setPreviewError(error)
         } finally {
           setBusy(null)
         }
+      }
+
+      const closePreview = () => {
+        setPreviewText(null)
+        setPreviewError(null)
+        window.requestAnimationFrame(() => {
+          if (previewTriggerRef.current !== null) previewTriggerRef.current.focus()
+        })
       }
 
       const cancelAvatarCrop = () => {
@@ -2352,15 +2372,27 @@
                     h('span', null, t('workbench.sectionMeta'))),
                   metaFields))))
 
+          if (previewError !== null) {
+            editorChildren.push(h('div', { key: 'previewError', className: 'pw-alert', role: 'alert' }, describeError(previewError, t)))
+          }
+
           if (previewText !== null) {
             const previewUsage = contextUsageSummary(draft, previewText, t)
+            const previewListSeparator = t('workbench.previewListSeparator')
             const nearLimitText = previewUsage.nearLimit
               .map(row => `${row.label} ${row.characters}/${row.limit}`)
-              .join('、')
+              .join(previewListSeparator)
             const largestText = previewUsage.largest
               .map(row => `${row.label} ${row.characters}`)
-              .join('、')
-            editorChildren.push(h('div', { key: 'previewPanel', className: 'pw-preview', role: 'region', 'aria-label': t('workbench.previewTitle') },
+              .join(previewListSeparator)
+            editorChildren.push(h('div', {
+              key: 'previewPanel',
+              ref: previewPanelRef,
+              tabIndex: -1,
+              className: 'pw-preview',
+              role: 'region',
+              'aria-label': t('workbench.previewTitle'),
+            },
               h('div', { className: 'pw-previewHeader' },
                 h('div', { className: 'pw-previewTitle' },
                   h('h3', null, t('workbench.previewTitle')),
@@ -2374,8 +2406,9 @@
                   type: 'button',
                   className: 'pw-link',
                   disabled: locked,
-                  onClick: () => { setPreviewText(null) },
+                  onClick: closePreview,
                 }, t('workbench.previewClose'))),
+              h('p', { className: 'pw-hint' }, t('workbench.previewHint')),
               previewUsage.nearLimit.length > 0
                 ? h('div', { className: 'pw-callout' },
                   h('p', null, t('workbench.previewNearLimit', { fields: nearLimitText })))
@@ -2384,7 +2417,6 @@
                 ? h('p', { className: 'pw-hint' }, t('workbench.previewLargestFields', { fields: largestText }))
                 : null,
               h('pre', { className: 'pw-previewBody' }, previewText),
-              h('p', { className: 'pw-hint' }, t('workbench.previewHint')),
               h('p', { className: 'pw-hint' }, t('workbench.previewTokenHint'))))
           }
 
@@ -2428,6 +2460,7 @@
               h('button', {
                 key: 'preview',
                 type: 'button',
+                ref: previewTriggerRef,
                 className: 'pw-btn',
                 disabled: !canPreview,
                 onClick: () => { void handlePreview() },

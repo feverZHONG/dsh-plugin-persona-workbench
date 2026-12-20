@@ -393,7 +393,7 @@ const usageDraft = {
   background: 'b'.repeat(6_400),
   contextGroups: { ...template.draft.contextGroups, appearance: false },
 }
-const contextUsage = contextUsageSummary(usageDraft, '12345678', key => key)
+const contextUsage = contextUsageSummary(usageDraft, '1234567😀', key => key)
 assert.equal(contextUsage.characters, 8)
 assert.equal(contextUsage.tokens, 3)
 assert.equal(contextUsage.activeGroups, 12)
@@ -401,6 +401,12 @@ assert.equal(contextUsage.totalGroups, 13)
 assert.equal(contextUsage.nearLimit.some(row => row.field === 'background'), true)
 assert.equal(contextUsage.nearLimit.some(row => row.field === 'appearance'), false)
 assert.equal(contextUsage.largest[0].field, 'background')
+assert.equal(locales.en['workbench.previewListSeparator'], ', ')
+assert.equal(locales.zh['workbench.previewListSeparator'], '、')
+assert.match(locales.en['workbench.previewHint'], /does not save or apply/)
+assert.match(locales.zh['workbench.previewHint'], /不会保存或应用/)
+assert.match(locales.en['workbench.previewTokenHint'], /Counts include/)
+assert.match(locales.en['workbench.previewUsage'], /groups enabled/)
 
 const selectedPreview = draftFromImportPreview({
   draft: { ...template.draft, relationship: 'other', blockEmoji: true },
