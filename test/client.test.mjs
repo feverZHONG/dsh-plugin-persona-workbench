@@ -70,6 +70,10 @@ const {
   normalizePayload,
   draftFromImportPreview,
   createWorkbenchStore,
+  emptyAiProgress,
+  normalizeAiProgress,
+  formatAiElapsed,
+  readAiProgressResponse,
 } = module.__test
 
 const localeKeys = Object.keys(locales.zh).sort()
@@ -1332,6 +1336,194 @@ try {
   store.dispose()
 } finally {
   globalThis.fetch = originalFetch
+}
+
+// AI progress values are strict, elapsed time is display-only, and the old fixed timeout is gone.
+assert.deepEqual(emptyAiProgress(), { stage: 'waiting', reasoningChars: 0, outputChars: 0 })
+assert.deepEqual(normalizeAiProgress({ stage: 'reasoning', reasoningChars: 7, outputChars: 0 }), {
+  stage: 'reasoning',
+  reasoningChars: 7,
+  outputChars: 0,
+})
+for (const invalid of [
+  null,
+  [],
+  { stage: 'unknown', reasoningChars: 0, outputChars: 0 },
+  { stage: 'generating', reasoningChars: -1, outputChars: 0 },
+  { stage: 'generating', reasoningChars: 0, outputChars: 1.5 },
+  { stage: 'generating', reasoningChars: 0, outputChars: '3' },
+]) {
+  assert.equal(normalizeAiProgress(invalid), null)
+}
+assert.equal(formatAiElapsed(0), '00:00')
+assert.equal(formatAiElapsed(61), '01:01')
+assert.equal(formatAiElapsed(121), '02:01')
+assert.equal(formatAiElapsed(3661), '61:01')
+assert.equal(formatAiElapsed(-4), '00:00')
+assert.equal(formatAiElapsed(Number.NaN), '00:00')
+assert.equal(clientSource.includes('AI_TIMEOUT_MS'), false)
+assert.equal(clientSource.includes('timedOut'), false)
+
+const ndjsonHeaders = { 'content-type': 'application/x-ndjson; charset=utf-8' }
+{
+  const encoder = new TextEncoder()
+  const finalText = JSON.stringify({ name: '莉娅', prompt: '你好，世界。' })
+  const text = [
+    JSON.stringify({ type: 'progress', stage: 'waiting', reasoningChars: 0, outputChars: 0 }),
+    JSON.stringify({ type: 'progress', stage: 'reasoning', reasoningChars: 3, outputChars: 0 }),
+    JSON.stringify({ type: 'progress', stage: 'reasoning', reasoningChars: 8, outputChars: 0 }),
+    JSON.stringify({ type: 'progress', stage: 'generating', reasoningChars: 8, outputChars: 5 }),
+    JSON.stringify({ type: 'future-metadata', seq: 1 }),
+    JSON.stringify({ type: 'progress', stage: 'finalizing', reasoningChars: 8, outputChars: [...finalText].length }),
+    `${JSON.stringify({ type: 'result', text: finalText })}\r`,
+  ].join('\r\n') + '\n'
+  const bytes = encoder.encode(text)
+  let cancelled = false
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      for (let offset = 0; offset < bytes.length; offset += 3) {
+        controller.enqueue(bytes.slice(offset, offset + 3))
+      }
+      controller.close()
+    },
+    cancel() { cancelled = true },
+  }), { status: 200, headers: ndjsonHeaders })
+  const seen = []
+  const received = await readAiProgressResponse(response, progress => {
+    seen.push(progress)
+    throw new Error('display callbacks cannot fail the result')
+  })
+  assert.equal(received, finalText)
+  assert.deepEqual(seen.map(progress => progress.stage), ['waiting', 'reasoning', 'reasoning', 'generating', 'finalizing'])
+  assert.equal(seen.at(-1).outputChars, [...finalText].length)
+}
+
+{
+  const encoder = new TextEncoder()
+  let controller
+  let cancelled = false
+  const response = new Response(new ReadableStream({
+    start(value) { controller = value },
+    cancel() { cancelled = true },
+  }), { status: 200, headers: ndjsonHeaders })
+  const seen = []
+  let settled = false
+  const pending = readAiProgressResponse(response, progress => seen.push(progress))
+    .finally(() => { settled = true })
+  controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'progress', stage: 'waiting', reasoningChars: 0, outputChars: 0 })}\n`))
+  await new Promise(resolve => { setTimeout(resolve, 15) })
+  assert.equal(settled, false, 'a waiting response without a terminal event remains pending')
+  assert.equal(seen.length, 1)
+  assert.equal(formatAiElapsed(121), '02:01')
+  controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'progress', stage: 'generating', reasoningChars: 0, outputChars: 12 })}\n`))
+  controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'result', text: '{"ok":true}' })}\n`))
+  assert.equal(await pending, '{"ok":true}')
+  assert.equal(seen.at(-1).outputChars, 12)
+  assert.equal(cancelled, true)
+}
+
+{
+  const terminalError = text => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode(text)); controller.close() },
+  }), { status: 200, headers: ndjsonHeaders })
+  await assert.rejects(
+    readAiProgressResponse(terminalError(`${JSON.stringify({ type: 'error', code: 'ai-failed', message: 'failed' })}\n`)),
+    error => error.code === 'ai-failed' && error.aiStreamError === true,
+  )
+  await assert.rejects(
+    readAiProgressResponse(terminalError('{"type":"result","text":""}\n')),
+    error => error.code === 'ai-invalid-stream',
+  )
+  await assert.rejects(
+    readAiProgressResponse(terminalError('not JSON\n')),
+    error => error.code === 'ai-invalid-stream',
+  )
+  await assert.rejects(
+    readAiProgressResponse(terminalError(`${JSON.stringify({ type: 'progress', stage: 'generating', reasoningChars: -1, outputChars: 1 })}\n`)),
+    error => error.code === 'ai-invalid-stream',
+  )
+  await assert.rejects(
+    readAiProgressResponse(terminalError(`${JSON.stringify({ type: 'progress', stage: 'waiting', reasoningChars: 0, outputChars: 0 })}\n`)),
+    error => error.code === 'ai-connection-lost',
+  )
+}
+
+{
+  const response = new Response(new ReadableStream({
+    start(controller) { controller.error(new TypeError('network dropped')) },
+  }), { status: 200, headers: ndjsonHeaders })
+  await assert.rejects(
+    readAiProgressResponse(response),
+    error => error.code === 'ai-connection-lost',
+  )
+}
+
+{
+  const abort = new AbortController()
+  let controller
+  const response = new Response(new ReadableStream({
+    start(value) { controller = value },
+  }), { status: 200, headers: ndjsonHeaders })
+  const pending = readAiProgressResponse(response, undefined, abort.signal)
+  await new Promise(resolve => { setTimeout(resolve, 5) })
+  abort.abort()
+  controller.error(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+  await assert.rejects(pending, error => error.code === 'ai-cancelled')
+}
+
+// A new client still understands a JSON-only Host and reports ordinary HTTP errors.
+{
+  const legacy = new Response(JSON.stringify({ personas: [], selections: {}, text: '{"name":"Legacy"}' }), {
+    status: 200,
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+  })
+  assert.equal(await readAiProgressResponse(legacy), '{"name":"Legacy"}')
+  const missing = new Response(JSON.stringify({ personas: [], selections: {} }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  })
+  await assert.rejects(readAiProgressResponse(missing), error => error.code === 'ai-invalid-stream')
+  const unavailable = new Response(JSON.stringify({ code: 'ai-unavailable', message: 'No model.' }), {
+    status: 503,
+    headers: { 'content-type': 'application/json' },
+  })
+  await assert.rejects(readAiProgressResponse(unavailable), error => error.code === 'ai-unavailable')
+}
+
+// Both AI actions use the same negotiated stream and pass parsed progress to the panel.
+{
+  const encoder = new TextEncoder()
+  const fetchCalls = []
+  const streamedFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    fetchCalls.push({ url, init })
+    const body = [
+      { type: 'progress', stage: 'waiting', reasoningChars: 0, outputChars: 0 },
+      { type: 'progress', stage: 'generating', reasoningChars: 0, outputChars: 4 },
+      { type: 'result', text: '{"ok":true}' },
+    ].map(event => JSON.stringify(event)).join('\n') + '\n'
+    return new Response(new ReadableStream({
+      start(controller) { controller.enqueue(encoder.encode(body)); controller.close() },
+    }), { status: 200, headers: ndjsonHeaders })
+  }
+  try {
+    const store = createWorkbenchStore()
+    const seenImport = []
+    const signal = new AbortController().signal
+    assert.equal(await store.aiImportPersona({ source: 'm' }, progress => seenImport.push(progress), signal), '{"ok":true}')
+    assert.equal(seenImport.at(-1).outputChars, 4)
+    assert.equal(fetchCalls[0].url, 'persona-workbench/personas/ai-import')
+    assert.equal(fetchCalls[0].init.method, 'POST')
+    assert.equal(fetchCalls[0].init.signal, signal)
+    assert.equal(fetchCalls[0].init.headers.accept.includes('application/x-ndjson'), true)
+    const seenAssist = []
+    assert.equal(await store.aiAssistPersona({ fields: ['name'] }, progress => seenAssist.push(progress), signal), '{"ok":true}')
+    assert.equal(seenAssist[0].stage, 'waiting')
+    assert.equal(fetchCalls[1].url, 'persona-workbench/personas/ai-assist')
+    store.dispose()
+  } finally {
+    globalThis.fetch = streamedFetch
+  }
 }
 
 console.log('client tests passed')

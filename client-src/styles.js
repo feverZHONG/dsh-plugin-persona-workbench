@@ -183,6 +183,16 @@
 .pw-aiTitle { display:flex; align-items:center; gap:8px; }
 .pw-aiMark { display:inline-flex; align-items:center; justify-content:center; height:18px; padding:0 5px; border:1px solid var(--dsw-alias-brand-primary); border-radius:4px; color:var(--dsw-alias-brand-primary); font-size:10px; line-height:1; font-weight:600; letter-spacing:.04em; }
 .pw-aiBody { display:flex; flex-direction:column; gap:14px; }
+.pw-aiProgress { display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 32%, var(--dsw-alias-border-l1)); border-radius:10px; background:color-mix(in srgb, var(--dsw-alias-brand-primary) 6%, transparent); }
+.pw-aiProgressTop { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:6px 16px; }
+.pw-aiProgressCopy { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 210px; }
+.pw-aiProgressStage { color:var(--dsw-alias-label-primary); font-size:13px; line-height:20px; font-weight:500; }
+.pw-aiProgressDetail { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-variant-numeric:tabular-nums; }
+.pw-aiElapsed { flex:none; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:20px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.pw-aiProgressTrack { position:relative; height:6px; overflow:hidden; border-radius:999px; background:color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent); }
+.pw-aiProgressBar { position:absolute; top:0; bottom:0; left:0; width:38%; min-width:48px; border-radius:inherit; background:var(--dsw-alias-brand-primary); animation:pw-aiProgressSlide 1.8s ease-in-out infinite; }
+@keyframes pw-aiProgressSlide { from { transform:translateX(-110%); } to { transform:translateX(275%); } }
+@media (prefers-reduced-motion: reduce) { .pw-aiProgressBar { left:31%; animation:none; opacity:.7; transform:none; } }
 .pw-aiLead { margin:0; color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.7; }
 .pw-aiConfirm { display:flex; flex-direction:column; gap:12px; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:transparent; }
 .pw-aiIssues { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--dsw-alias-border-l1); border-left:3px solid var(--dsw-alias-state-warn-primary); border-radius:6px; background:transparent; }

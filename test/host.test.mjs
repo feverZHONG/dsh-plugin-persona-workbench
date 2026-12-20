@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { apply } from '../index.js'
 import { assistantSpeechText } from '../lib/read-aloud.js'
+import { createAiProgressWriter } from '../lib/ai-stream.js'
 import {
   AVATAR_DATA_MAX,
   AVATAR_DATA_PREFIX,
@@ -122,6 +123,56 @@ function requestAs(route, method, body, peer) {
   }
   return Promise.resolve(route.handler(req, res, peer))
     .then(() => ({ status, body: responseBody }))
+}
+
+function streamingRequest(route, body, options = {}) {
+  const req = {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/x-ndjson',
+      ...(options.headers ?? {}),
+    },
+    async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) },
+    resume() {},
+  }
+  const events = []
+  const raw = []
+  const res = new EventEmitter()
+  res.statusCode = 0
+  res.headers = {}
+  res.writableEnded = false
+  res.destroyed = false
+  res.flushed = false
+  res.setHeader = (name, value) => { res.headers[name.toLowerCase()] = value }
+  res.flushHeaders = () => { res.flushed = true }
+  let lineBuffer = ''
+  res.write = (chunk) => {
+    const text = chunk.toString()
+    raw.push(text)
+    if (options.onWrite) options.onWrite(text)
+    lineBuffer += text
+    let newline = lineBuffer.indexOf('\n')
+    while (newline !== -1) {
+      const line = lineBuffer.slice(0, newline)
+      lineBuffer = lineBuffer.slice(newline + 1)
+      if (line.length > 0) {
+        const event = JSON.parse(line)
+        events.push(event)
+        if (options.onEvent) options.onEvent(event)
+      }
+      newline = lineBuffer.indexOf('\n')
+    }
+    return true
+  }
+  res.end = (chunk) => {
+    if (chunk !== undefined) res.write(chunk)
+    res.writableEnded = true
+    res.emit('finish')
+    res.emit('close')
+  }
+  const promise = Promise.resolve(route.handler(req, res, options.peer ?? { principal: { kind: 'owner' } }))
+  return { res, events, raw, promise }
 }
 
 const rt = await createRuntime(undefined)
@@ -1380,6 +1431,212 @@ assert.equal(result.body.code, 'invalid-request')
 result = await request((await createRuntime(undefined)).routes.get(AI_ASSIST), 'POST', assistBody)
 assert.equal(result.status, 503)
 assert.equal(result.body.code, 'ai-unavailable')
+
+// NDJSON progress is incremental and carries counts, never reasoning text.
+const wait = ms => new Promise(resolve => { setTimeout(resolve, ms) })
+const reasoningPart = '先分析角色资料。再检查字段。'
+const outputText = JSON.stringify(aiModelOutput)
+const progressRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'block-start', index: 0, blockType: 'reasoning' }
+      yield { type: 'reasoning-delta', index: 0, text: '先分析角色资料。' }
+      await wait(300)
+      yield { type: 'block-start', index: 1, blockType: 'text' }
+      yield { type: 'reasoning-delta', index: 0, text: '再检查字段。' }
+      yield { type: 'text-delta', index: 1, text: outputText.slice(0, 24) }
+      await wait(300)
+      yield { type: 'text-delta', index: 1, text: outputText.slice(24) }
+      yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 20 } }
+      await wait(300)
+      yield { type: 'finish', reason: { kind: 'stop' } }
+      await wait(300)
+      yield { type: 'reasoning-delta', index: 0, text: '终止后的思考不能计数或泄露。' }
+      yield { type: 'text-delta', index: 1, text: '终止后的正文不能计数。' }
+    })(),
+  },
+})
+const progressRoute = progressRuntime.routes.get(AI_IMPORT)
+const streamedImport = streamingRequest(progressRoute, aiBody)
+await streamedImport.promise
+assert.equal(streamedImport.res.statusCode, 200)
+assert.equal(streamedImport.res.headers['content-type'], 'application/x-ndjson; charset=utf-8')
+assert.equal(streamedImport.res.headers['cache-control'], 'no-store')
+assert.equal(streamedImport.res.headers['x-accel-buffering'], 'no')
+assert.equal(streamedImport.res.flushed, true)
+assert.equal(streamedImport.res.writableEnded, true)
+const progressEvents = streamedImport.events.filter(event => event.type === 'progress')
+const progressStages = [...new Set(progressEvents.map(event => event.stage))]
+assert.equal(progressEvents[0].stage, 'waiting')
+assert.equal(progressEvents[0].reasoningChars, 0)
+assert.equal(progressEvents[0].outputChars, 0)
+assert.deepEqual(progressStages, ['waiting', 'reasoning', 'generating', 'finalizing'])
+for (let index = 1; index < progressEvents.length; index += 1) {
+  assert.ok(progressEvents[index].reasoningChars >= progressEvents[index - 1].reasoningChars)
+  assert.ok(progressEvents[index].outputChars >= progressEvents[index - 1].outputChars)
+}
+const lastCounts = progressEvents.at(-1)
+assert.equal(lastCounts.stage, 'finalizing')
+assert.equal(lastCounts.reasoningChars, [...reasoningPart].length)
+assert.equal(lastCounts.outputChars, [...outputText].length)
+assert.equal(streamedImport.events.some(event => event.type === 'result'), true)
+assert.equal(streamedImport.events.filter(event => event.type === 'result').length, 1)
+assert.deepEqual(JSON.parse(streamedImport.events.at(-1).text), aiModelOutput)
+assert.equal(streamedImport.events.some(event => event.type === 'error'), false)
+assert.equal(streamedImport.raw.join('').includes('先分析角色资料'), false)
+assert.equal(streamedImport.raw.join('').includes('终止后的思考'), false)
+assert.equal(streamedImport.events.filter(event => event.type === 'result').length, 1)
+
+// Adapters that emit only complete blocks still report truthful counts.
+const blockProgressRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'block-start', index: 0, blockType: 'reasoning' }
+      yield { type: 'block-end', index: 0, block: { type: 'reasoning', text: '完整的思考块。' } }
+      await wait(300)
+      yield { type: 'block-start', index: 1, blockType: 'text' }
+      yield { type: 'block-end', index: 1, block: { type: 'text', text: outputText } }
+      await wait(300)
+      yield { type: 'finish', reason: { kind: 'stop' } }
+      await wait(300)
+    })(),
+  },
+})
+const blockStream = streamingRequest(blockProgressRuntime.routes.get(AI_IMPORT), aiBody)
+await blockStream.promise
+const blockLast = blockStream.events.filter(event => event.type === 'progress').at(-1)
+assert.equal(blockLast.stage, 'finalizing')
+assert.equal(blockLast.reasoningChars, [...'完整的思考块。'].length)
+assert.equal(blockLast.outputChars, [...outputText].length)
+assert.deepEqual(JSON.parse(blockStream.events.at(-1).text), aiModelOutput)
+
+// A provider-reported TIMEOUT is distinct from the removed plugin-side timer.
+const providerTimeoutRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'text-delta', index: 0, text: '{"name":' }
+      yield { type: 'finish', reason: { kind: 'error', failure: { code: 'TIMEOUT' } } }
+    })(),
+  },
+})
+const providerTimeoutStream = streamingRequest(providerTimeoutRuntime.routes.get(AI_IMPORT), aiBody)
+await providerTimeoutStream.promise
+assert.equal(providerTimeoutStream.events.some(event => event.type === 'result'), false)
+assert.deepEqual(providerTimeoutStream.events.at(-1), {
+  type: 'error',
+  code: 'ai-timeout',
+  message: 'The model provider reported a timeout.',
+})
+const rateLimitedRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'finish', reason: { kind: 'error', failure: { code: 'RATE_LIMIT' } } }
+    })(),
+  },
+})
+const rateLimitedStream = streamingRequest(rateLimitedRuntime.routes.get(AI_IMPORT), aiBody)
+await rateLimitedStream.promise
+assert.equal(rateLimitedStream.events.some(event => event.type === 'result'), false)
+assert.equal(rateLimitedStream.events.at(-1).type, 'error')
+assert.equal(rateLimitedStream.events.at(-1).code, 'ai-rate-limited')
+
+// Invalid model output and invalid sources produce terminal error events after headers.
+const invalidStream = streamingRequest(invalidAiRuntime.routes.get(AI_IMPORT), aiBody)
+await invalidStream.promise
+assert.equal(invalidStream.events.at(-1).type, 'error')
+assert.equal(invalidStream.events.at(-1).code, 'ai-invalid-output')
+assert.equal(invalidStream.events.some(event => event.type === 'result'), false)
+const invalidSourceStream = streamingRequest(progressRoute, { ...aiBody, source: '   ' })
+await invalidSourceStream.promise
+assert.equal(invalidSourceStream.events.at(-1).type, 'error')
+assert.equal(invalidSourceStream.events.at(-1).code, 'ai-source-required')
+
+// Authentication still answers ordinary JSON before streaming.
+const deniedStream = streamingRequest(aiRoute, aiBody, { peer: { principal: { kind: 'guest' } } })
+await deniedStream.promise
+assert.equal(deniedStream.res.statusCode, 403)
+assert.equal(deniedStream.res.flushed, false)
+assert.equal(JSON.parse(deniedStream.raw.join('')).code, 'forbidden')
+
+// Closing a streaming response stops the provider signal and suppresses all further writes.
+let markStreamingStarted
+const streamingStarted = new Promise(resolve => { markStreamingStarted = resolve })
+let streamingSignal
+const cancelStreamRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: (options) => {
+      streamingSignal = options.signal
+      return (async function* () {
+        markStreamingStarted()
+        yield { type: 'reasoning-delta', index: 0, text: '还在处理。' }
+        await new Promise(resolve => {
+          if (options.signal.aborted) resolve()
+          else options.signal.addEventListener('abort', resolve, { once: true })
+        })
+        yield { type: 'finish', reason: { kind: 'aborted' } }
+      })()
+    },
+  },
+})
+const cancelledStream = streamingRequest(cancelStreamRuntime.routes.get(AI_IMPORT), aiBody)
+await streamingStarted
+assert.equal(streamingSignal.aborted, false)
+const writesBeforeClose = cancelledStream.raw.length
+cancelledStream.res.destroyed = true
+cancelledStream.res.emit('close')
+await cancelledStream.promise
+await wait(30)
+assert.equal(streamingSignal.aborted, true)
+assert.equal(cancelledStream.res.writableEnded, false)
+assert.equal(cancelledStream.events.some(event => event.type === 'result'), false)
+assert.equal(cancelledStream.events.some(event => event.type === 'error'), false)
+assert.equal(cancelledStream.raw.length, writesBeforeClose)
+
+// The writer coalesces token bursts, emits heartbeats, and disposes its timers on finish.
+{
+  const res = new EventEmitter()
+  res.writableEnded = false
+  res.destroyed = false
+  res.headers = {}
+  res.setHeader = (name, value) => { res.headers[name.toLowerCase()] = value }
+  res.flushHeaders = () => {}
+  res.writes = []
+  res.write = (text) => {
+    for (const line of text.trimEnd().split('\n')) res.writes.push(JSON.parse(line))
+    return true
+  }
+  res.end = (text) => {
+    if (text !== undefined) res.write(text)
+    res.writableEnded = true
+    res.emit('close')
+  }
+  const writer = createAiProgressWriter(res, { heartbeatMs: 20, coalesceMs: 35 })
+  writer.start()
+  assert.equal(res.writes.length, 1)
+  assert.equal(res.writes[0].stage, 'waiting')
+  writer.progress({ stage: 'reasoning', reasoningChars: 2, outputChars: 0 })
+  writer.progress({ stage: 'reasoning', reasoningChars: 7, outputChars: 0 })
+  await wait(55)
+  const reasoningEvents = res.writes.filter(event => event.type === 'progress' && event.stage === 'reasoning')
+  assert.ok(reasoningEvents.length >= 1)
+  assert.equal(reasoningEvents.some(event => event.reasoningChars === 7), true)
+  await wait(30)
+  assert.ok(res.writes.length >= 3, 'heartbeat repeats the latest state')
+  writer.progress({ stage: 'generating', reasoningChars: 7, outputChars: 3 })
+  writer.finish({ type: 'result', text: '{"ok":true}' })
+  assert.deepEqual(res.writes.at(-1), { type: 'result', text: '{"ok":true}' })
+  const countAtFinish = res.writes.length
+  writer.finish({ type: 'result', text: 'duplicate' })
+  writer.progress({ stage: 'finalizing', reasoningChars: 100, outputChars: 100 })
+  await wait(60)
+  assert.equal(res.writes.length, countAtFinish)
+  assert.equal(res.writes.some(event => event.text === 'duplicate'), false)
+}
 
 // Import accepts payloads larger than the normal 64 KB request limit.
 const largeRuntime = await createRuntime(undefined)

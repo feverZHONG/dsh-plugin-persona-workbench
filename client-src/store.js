@@ -48,6 +48,25 @@
         return normalizePayload(payload)
       }
 
+      async function requestAiProgress(path, input, onProgress, signal) {
+        let response
+        try {
+          response = await fetch(path, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              accept: `${AI_STREAM_MEDIA_TYPE}, application/json;q=0.9`,
+            },
+            body: JSON.stringify(input),
+            signal,
+          })
+        } catch (error) {
+          if (signal?.aborted || (error && error.name === 'AbortError')) throw errorWithCode('ai-cancelled')
+          throw errorWithCode('ai-connection-lost')
+        }
+        return readAiProgressResponse(response, onProgress, signal)
+      }
+
       function readState() {
         return request(`${BASE}/state`, { headers: { accept: 'application/json' } })
       }
@@ -117,18 +136,8 @@
           headers: { 'content-type': 'application/json', accept: 'application/json' },
           body: JSON.stringify(input),
         }),
-        aiImportPersona: (input, signal) => request(`${BASE}/personas/ai-import`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', accept: 'application/json' },
-          body: JSON.stringify(input),
-          signal,
-        }),
-        aiAssistPersona: (input, signal) => request(`${BASE}/personas/ai-assist`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', accept: 'application/json' },
-          body: JSON.stringify(input),
-          signal,
-        }),
+        aiImportPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-import`, input, onProgress, signal),
+        aiAssistPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-assist`, input, onProgress, signal),
         personaHistory: (id, signal) => request(`${BASE}/personas/history`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },

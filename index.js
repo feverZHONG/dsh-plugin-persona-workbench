@@ -4,6 +4,7 @@ import {
   MAX_BODY_BYTES,
   MAX_IMPORT_BODY_BYTES,
   ROUTES,
+  AI_STREAM_MEDIA_TYPE,
 } from './lib/constants.js'
 import { ApiError } from './lib/errors.js'
 import { isRecord } from './lib/util.js'
@@ -29,6 +30,7 @@ import {
   isOwner,
 } from './lib/http.js'
 import { runAiImport, runAiAssist } from './lib/ai-import.js'
+import { createAiProgressWriter } from './lib/ai-stream.js'
 import { openPersonaStore } from './lib/store.js'
 import { previewSpeech, ttsCatalog } from './lib/tts.js'
 import { readPersonaMessage } from './lib/read-aloud.js'
@@ -100,6 +102,41 @@ export async function apply(ctx) {
             return
           }
           const body = parseJsonBody(text)
+          const acceptsProgress = options.ndjson === true
+            && String(req.headers.accept ?? '').split(',').some(part =>
+              part.split(';', 1)[0]?.trim().toLowerCase() === AI_STREAM_MEDIA_TYPE)
+          if (acceptsProgress) {
+            const writer = createAiProgressWriter(res)
+            const stopWriter = () => writer.dispose()
+            controller.signal.addEventListener('abort', stopWriter, { once: true })
+            try {
+              writer.start()
+              const extra = await handle(body, controller.signal, (progress) => writer.progress(progress))
+              if (controller.signal.aborted || res.writableEnded) {
+                writer.dispose()
+                return
+              }
+              if (!isRecord(extra) || typeof extra.text !== 'string') {
+                throw new ApiError(500, 'internal', 'Unexpected server error.')
+              }
+              writer.finish({ type: 'result', text: extra.text })
+            } catch (error) {
+              if (controller.signal.aborted || res.writableEnded) {
+                writer.dispose()
+                return
+              }
+              if (error instanceof ApiError) {
+                writer.finish({ type: 'error', code: error.code, message: error.message })
+                return
+              }
+              console.error('persona-workbench AI stream failed:', error)
+              writer.finish({ type: 'error', code: 'internal', message: 'Unexpected server error.' })
+            } finally {
+              controller.signal.removeEventListener('abort', stopWriter)
+              writer.dispose()
+            }
+            return
+          }
           const extra = await handle(body, controller.signal)
           if (controller.signal.aborted || res.writableEnded) return
           sendJson(res, 200, includeState
@@ -165,8 +202,8 @@ export async function apply(ctx) {
   registerPostRoute(ROUTES.import, async (body) => {
     return await store.importPersonas(parseImportBody(body))
   }, { maxBodyBytes: MAX_IMPORT_BODY_BYTES })
-  registerPostRoute(ROUTES.aiImport, async (body, signal) => await runAiImport(ctx, body, signal))
-  registerPostRoute(ROUTES.aiAssist, async (body, signal) => await runAiAssist(ctx, body, signal))
+  registerPostRoute(ROUTES.aiImport, async (body, signal, onProgress) => await runAiImport(ctx, body, signal, onProgress), { ndjson: true })
+  registerPostRoute(ROUTES.aiAssist, async (body, signal, onProgress) => await runAiAssist(ctx, body, signal, onProgress), { ndjson: true })
   registerPostRoute(ROUTES.ttsPreview, async (body, signal) => await previewSpeech(ctx, body, signal), { includeState: false })
   registerPostRoute(ROUTES.ttsRead, async (body, signal) => await readPersonaMessage(ctx, store, body, signal), { includeState: false })
   registerPostRoute(ROUTES.delete, async (body) => {

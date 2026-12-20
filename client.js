@@ -66,7 +66,11 @@ const IMPORT_VERSION = EXPORT_VERSION
 const MAX_IMPORT_BYTES = 64 * 1024 * 1024
 const HISTORY_LIMIT = 10
 const AI_SOURCE_MAX = 20_000
-const AI_TIMEOUT_MS = 120_000
+/** Private Host-to-Client stream for AI progress and its single terminal event. */
+const AI_STREAM_MEDIA_TYPE = 'application/x-ndjson'
+const AI_PROGRESS_HEARTBEAT_MS = 5_000
+const AI_PROGRESS_COALESCE_MS = 250
+const AI_PROGRESS_STAGES = ['waiting', 'reasoning', 'generating', 'finalizing']
 const AI_ASSIST_INSTRUCTION_MAX = 500
 const TTS_PREVIEW_MAX = 500
 /** Maximum cleaned reply length accepted by the read-aloud endpoint. */
@@ -2994,7 +2998,14 @@ function estimateContextTokens(text) {
       'workbench.aiImportContinue': '仍然填入',
       'workbench.aiImportBack': '返回修改',
       'workbench.aiImportStop': '停止',
-      'workbench.aiImportProgress': 'AI 正在整理角色资料，请稍候…',
+      'workbench.aiStageWaiting': '正在等待模型开始返回…',
+      'workbench.aiStageReasoning': '模型正在思考…',
+      'workbench.aiStageGenerating': '正在生成字段内容…',
+      'workbench.aiStageFinalizing': '正在校验并整理结果…',
+      'workbench.aiProgressReasoning': '已收到约 {count} 字思考内容',
+      'workbench.aiProgressOutput': '已收到约 {count} 字输出',
+      'workbench.aiProgressElapsed': '已等待 {time}',
+      'workbench.aiProgressLabel': 'AI 生成进度，无预计时间',
       'workbench.aiImportDirtyNotice': '当前有未保存修改，继续会替换当前编辑中的草稿。',
       'workbench.aiImported': 'AI 已填写 {count} 项，请检查并保存新的未保存草稿。',
       'workbench.aiMissingRequired': '缺少必填字段：{fields}。仍然填入后需要手动补全。',
@@ -3012,7 +3023,6 @@ function estimateContextTokens(text) {
       'workbench.aiAssistInstructionPlaceholder': '例如：更克制、补充童年经历、突出与某角色的矛盾…',
       'workbench.aiAssistStart': '生成建议',
       'workbench.aiAssistGenerating': 'AI 正在生成…',
-      'workbench.aiAssistProgress': 'AI 正在根据当前人设生成字段建议，请稍候…',
       'workbench.aiAssistStop': '停止',
       'workbench.aiAssistPending': 'AI 生成了 {count} 个字段建议。确认后才会修改当前草稿。',
       'workbench.aiAssistExistingNotice': '已有内容的字段默认不勾选；勾选并应用后才会替换。',
@@ -3136,7 +3146,10 @@ function estimateContextTokens(text) {
       'error.aiInvalidOutput': 'AI 返回的内容无法解析为角色资料，请重试。',
       'error.aiEmpty': 'AI 没有识别到可填写的角色字段，请补充资料后重试。',
       'error.aiCancelled': 'AI 填写已取消。',
-      'error.aiTimedOut': 'AI 响应超时，请精简资料或稍后重试。',
+      'error.aiTimedOut': '模型服务商报告请求超时。资料仍已保留，可稍后重试。',
+      'error.aiRateLimited': '模型提供商报告额度或速率限制，请检查账户用量或稍后重试。资料仍已保留。',
+      'error.aiConnectionLost': '与 DSH 的连接已中断，本次 AI 结果未应用。资料仍已保留，可以重试。',
+      'error.aiInvalidStream': 'AI 返回的进度或结果格式无效，本次结果未应用。请重试。',
       'error.aiTruncated': 'AI 输出被截断，请精简资料或更换默认模型后重试。',
       'error.aiAssistEmpty': 'AI 没有生成可用的字段建议。请补充上下文或调整要求后重试。',
       'error.ttsUnavailable': '当前 DSH 没有可用的语音合成服务；请先配置 TTS 提供商和音色。',
@@ -3459,7 +3472,14 @@ function estimateContextTokens(text) {
       'workbench.aiImportContinue': 'Fill anyway',
       'workbench.aiImportBack': 'Back to edit',
       'workbench.aiImportStop': 'Stop',
-      'workbench.aiImportProgress': 'AI is organizing the character material, please wait…',
+      'workbench.aiStageWaiting': 'Waiting for the model to start responding…',
+      'workbench.aiStageReasoning': 'The model is thinking…',
+      'workbench.aiStageGenerating': 'Generating field content…',
+      'workbench.aiStageFinalizing': 'Validating and organizing the result…',
+      'workbench.aiProgressReasoning': 'About {count} characters of reasoning received',
+      'workbench.aiProgressOutput': 'About {count} characters generated',
+      'workbench.aiProgressElapsed': 'Waiting {time}',
+      'workbench.aiProgressLabel': 'AI generation progress, no estimate',
       'workbench.aiImportDirtyNotice': 'You have unsaved changes; continuing will replace the current draft.',
       'workbench.aiImported': 'AI filled {count} field(s). Review and save the new unsaved draft.',
       'workbench.aiMissingRequired': 'Missing required fields: {fields}. You will need to complete them after filling.',
@@ -3477,7 +3497,6 @@ function estimateContextTokens(text) {
       'workbench.aiAssistInstructionPlaceholder': 'e.g. more restrained, add childhood experience, highlight a conflict with a character…',
       'workbench.aiAssistStart': 'Generate suggestions',
       'workbench.aiAssistGenerating': 'AI is generating…',
-      'workbench.aiAssistProgress': 'AI is generating field suggestions from this persona, please wait…',
       'workbench.aiAssistStop': 'Stop',
       'workbench.aiAssistPending': 'AI generated {count} field suggestion(s). The current draft changes only after you confirm.',
       'workbench.aiAssistExistingNotice': 'Fields that already have content are unchecked by default; select and apply them to replace the current content.',
@@ -3601,7 +3620,10 @@ function estimateContextTokens(text) {
       'error.aiInvalidOutput': 'The AI response could not be parsed as persona data. Try again.',
       'error.aiEmpty': 'The AI did not recognize any persona fields. Add more material and try again.',
       'error.aiCancelled': 'AI filling was cancelled.',
-      'error.aiTimedOut': 'The AI request timed out. Shorten the material or try again later.',
+      'error.aiTimedOut': 'The model provider reported a timeout. Your material is still here; try again later.',
+      'error.aiRateLimited': 'The model provider reported a usage or rate limit. Check your account usage or try again later. Your material is still here.',
+      'error.aiConnectionLost': 'The connection to DSH was interrupted, so this AI result was not applied. Your material is still here; you can try again.',
+      'error.aiInvalidStream': 'The AI progress or result stream was invalid. Nothing was applied. Try again.',
       'error.aiTruncated': 'The AI output was truncated. Shorten the material or choose a different default model, then try again.',
       'error.aiAssistEmpty': 'AI did not produce any usable field suggestion. Add context or adjust the instruction and try again.',
       'error.ttsUnavailable': 'No DSH speech synthesis is available. Configure a TTS provider and voice first.',
@@ -3694,6 +3716,9 @@ function estimateContextTokens(text) {
       'persona-not-selected': 'error.personaNotSelected',
       'ai-cancelled': 'error.aiCancelled',
       'ai-timeout': 'error.aiTimedOut',
+      'ai-rate-limited': 'error.aiRateLimited',
+      'ai-connection-lost': 'error.aiConnectionLost',
+      'ai-invalid-stream': 'error.aiInvalidStream',
       'ai-truncated': 'error.aiTruncated',
       conflict: 'error.conflict',
       'persona-not-found': 'error.personaNotFound',
@@ -3745,6 +3770,185 @@ function estimateContextTokens(text) {
       if (payload && typeof payload.updatedAt === 'string') normalized.updatedAt = payload.updatedAt
       if (payload && Array.isArray(payload.history)) normalized.history = payload.history
       return normalized
+    }
+
+    const EMPTY_AI_PROGRESS = Object.freeze({
+      stage: 'waiting',
+      reasoningChars: 0,
+      outputChars: 0,
+    })
+
+    function emptyAiProgress() {
+      return { ...EMPTY_AI_PROGRESS }
+    }
+
+    function normalizeAiProgress(value) {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+      if (!AI_PROGRESS_STAGES.includes(value.stage)) return null
+      if (!Number.isInteger(value.reasoningChars) || value.reasoningChars < 0) return null
+      if (!Number.isInteger(value.outputChars) || value.outputChars < 0) return null
+      return {
+        stage: value.stage,
+        reasoningChars: value.reasoningChars,
+        outputChars: value.outputChars,
+      }
+    }
+
+    function formatAiElapsed(totalSeconds) {
+      const safe = Number.isFinite(totalSeconds) ? Math.max(0, Math.floor(totalSeconds)) : 0
+      return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
+    }
+
+    function aiStreamError(code, message) {
+      const error = errorWithCode(code, message)
+      error.aiStreamError = true
+      return error
+    }
+
+    async function readAiProgressResponse(response, onProgress, signal) {
+      const mediaType = typeof response.headers?.get === 'function'
+        ? String(response.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase()
+        : ''
+      if (mediaType !== AI_STREAM_MEDIA_TYPE) {
+        const payload = await readJson(response)
+        if (!response.ok) {
+          const code = payload && typeof payload.code === 'string' ? payload.code : 'http'
+          const message = payload && typeof payload.message === 'string' ? payload.message : `HTTP ${response.status}`
+          throw errorWithCode(code, message)
+        }
+        if (payload && typeof payload.text === 'string') return payload.text
+        throw aiStreamError('ai-invalid-stream')
+      }
+      if (!response.ok) throw aiStreamError('http')
+      if (response.body === null || typeof response.body?.getReader !== 'function') {
+        throw aiStreamError('ai-invalid-stream')
+      }
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let terminal = null
+      const acceptLine = (line) => {
+        if (line.trim().length === 0) return
+        let event
+        try {
+          event = JSON.parse(line)
+        } catch {
+          throw aiStreamError('ai-invalid-stream')
+        }
+        if (event === null || typeof event !== 'object' || typeof event.type !== 'string') {
+          throw aiStreamError('ai-invalid-stream')
+        }
+        if (event.type === 'progress') {
+          const progress = normalizeAiProgress(event)
+          if (progress === null) throw aiStreamError('ai-invalid-stream')
+          if (typeof onProgress === 'function') {
+            try {
+              onProgress(progress)
+            } catch {
+              // Display callbacks cannot affect result validation.
+            }
+          }
+          return
+        }
+        if (event.type === 'error') {
+          const code = typeof event.code === 'string' && event.code.length > 0 ? event.code : 'ai-failed'
+          throw aiStreamError(code, typeof event.message === 'string' ? event.message : code)
+        }
+        if (event.type === 'result') {
+          if (typeof event.text !== 'string' || event.text.length === 0) throw aiStreamError('ai-invalid-stream')
+          terminal = { text: event.text }
+          return
+        }
+        // Unknown event types are reserved for compatible future progress metadata.
+      }
+      try {
+        let done = false
+        while (!done && terminal === null) {
+          if (signal?.aborted) throw aiStreamError('ai-cancelled')
+          const chunk = await reader.read()
+          if (signal?.aborted) throw aiStreamError('ai-cancelled')
+          if (chunk.done) {
+            buffer += decoder.decode()
+            done = true
+          } else {
+            buffer += decoder.decode(chunk.value, { stream: true })
+          }
+          let newline = buffer.indexOf('\n')
+          while (newline !== -1 && terminal === null) {
+            const line = buffer.slice(0, newline).replace(/\r$/, '')
+            buffer = buffer.slice(newline + 1)
+            acceptLine(line)
+            newline = buffer.indexOf('\n')
+          }
+          if (done && terminal === null && buffer.length > 0) {
+            const line = buffer.replace(/\r$/, '')
+            buffer = ''
+            acceptLine(line)
+          }
+        }
+        if (terminal === null) throw aiStreamError('ai-connection-lost')
+        return terminal.text
+      } catch (error) {
+        if (signal?.aborted || (error && error.name === 'AbortError')) throw aiStreamError('ai-cancelled')
+        if (error && error.aiStreamError === true) throw error
+        throw aiStreamError('ai-connection-lost')
+      } finally {
+        try {
+          await reader.cancel()
+        } catch {
+          // The stream may already be closed or errored.
+        }
+        try {
+          reader.releaseLock()
+        } catch {
+          // Releasing a reader after a fatal stream error is best-effort.
+        }
+      }
+    }
+
+    const AI_PROGRESS_STAGE_KEYS = {
+      waiting: 'workbench.aiStageWaiting',
+      reasoning: 'workbench.aiStageReasoning',
+      generating: 'workbench.aiStageGenerating',
+      finalizing: 'workbench.aiStageFinalizing',
+    }
+
+    function AiGenerationProgress(props) {
+      const { progress, startedAt, t } = props
+      const current = normalizeAiProgress(progress) ?? EMPTY_AI_PROGRESS
+      const [now, setNow] = useState(() => Date.now())
+      useEffect(() => {
+        setNow(Date.now())
+        const timer = window.setInterval(() => setNow(Date.now()), 250)
+        return () => window.clearInterval(timer)
+      }, [startedAt])
+      const stageLabel = t(AI_PROGRESS_STAGE_KEYS[current.stage])
+      const detail = current.stage === 'reasoning'
+        ? t('workbench.aiProgressReasoning', { count: current.reasoningChars })
+        : current.stage === 'generating'
+          ? t('workbench.aiProgressOutput', { count: current.outputChars })
+          : null
+      const elapsed = typeof startedAt === 'number' ? Math.floor((now - startedAt) / 1000) : 0
+      return h('div', { className: 'pw-aiProgress' },
+        h('div', { className: 'pw-aiProgressTop' },
+          h('div', { className: 'pw-aiProgressCopy' },
+            h('div', {
+              className: 'pw-aiProgressStage',
+              role: 'status',
+              'aria-live': 'polite',
+              'aria-atomic': true,
+            }, stageLabel),
+            detail === null
+              ? null
+              : h('div', { className: 'pw-aiProgressDetail' }, detail)),
+          h('span', { className: 'pw-aiElapsed', role: 'timer' },
+            t('workbench.aiProgressElapsed', { time: formatAiElapsed(elapsed) }))),
+        h('div', {
+          className: 'pw-aiProgressTrack',
+          role: 'progressbar',
+          'aria-label': t('workbench.aiProgressLabel'),
+          'aria-valuetext': stageLabel,
+        }, h('div', { className: 'pw-aiProgressBar' })))
     }
 
     const AVATAR_DEFAULT_VIEW = { zoom: 1, centerX: 0.5, centerY: 0.5 }
@@ -4293,6 +4497,25 @@ function estimateContextTokens(text) {
         return normalizePayload(payload)
       }
 
+      async function requestAiProgress(path, input, onProgress, signal) {
+        let response
+        try {
+          response = await fetch(path, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              accept: `${AI_STREAM_MEDIA_TYPE}, application/json;q=0.9`,
+            },
+            body: JSON.stringify(input),
+            signal,
+          })
+        } catch (error) {
+          if (signal?.aborted || (error && error.name === 'AbortError')) throw errorWithCode('ai-cancelled')
+          throw errorWithCode('ai-connection-lost')
+        }
+        return readAiProgressResponse(response, onProgress, signal)
+      }
+
       function readState() {
         return request(`${BASE}/state`, { headers: { accept: 'application/json' } })
       }
@@ -4362,18 +4585,8 @@ function estimateContextTokens(text) {
           headers: { 'content-type': 'application/json', accept: 'application/json' },
           body: JSON.stringify(input),
         }),
-        aiImportPersona: (input, signal) => request(`${BASE}/personas/ai-import`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', accept: 'application/json' },
-          body: JSON.stringify(input),
-          signal,
-        }),
-        aiAssistPersona: (input, signal) => request(`${BASE}/personas/ai-assist`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', accept: 'application/json' },
-          body: JSON.stringify(input),
-          signal,
-        }),
+        aiImportPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-import`, input, onProgress, signal),
+        aiAssistPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-assist`, input, onProgress, signal),
         personaHistory: (id, signal) => request(`${BASE}/personas/history`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
@@ -4585,6 +4798,16 @@ function estimateContextTokens(text) {
 .pw-aiTitle { display:flex; align-items:center; gap:8px; }
 .pw-aiMark { display:inline-flex; align-items:center; justify-content:center; height:18px; padding:0 5px; border:1px solid var(--dsw-alias-brand-primary); border-radius:4px; color:var(--dsw-alias-brand-primary); font-size:10px; line-height:1; font-weight:600; letter-spacing:.04em; }
 .pw-aiBody { display:flex; flex-direction:column; gap:14px; }
+.pw-aiProgress { display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 32%, var(--dsw-alias-border-l1)); border-radius:10px; background:color-mix(in srgb, var(--dsw-alias-brand-primary) 6%, transparent); }
+.pw-aiProgressTop { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:6px 16px; }
+.pw-aiProgressCopy { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 210px; }
+.pw-aiProgressStage { color:var(--dsw-alias-label-primary); font-size:13px; line-height:20px; font-weight:500; }
+.pw-aiProgressDetail { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-variant-numeric:tabular-nums; }
+.pw-aiElapsed { flex:none; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:20px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.pw-aiProgressTrack { position:relative; height:6px; overflow:hidden; border-radius:999px; background:color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent); }
+.pw-aiProgressBar { position:absolute; top:0; bottom:0; left:0; width:38%; min-width:48px; border-radius:inherit; background:var(--dsw-alias-brand-primary); animation:pw-aiProgressSlide 1.8s ease-in-out infinite; }
+@keyframes pw-aiProgressSlide { from { transform:translateX(-110%); } to { transform:translateX(275%); } }
+@media (prefers-reduced-motion: reduce) { .pw-aiProgressBar { left:31%; animation:none; opacity:.7; transform:none; } }
 .pw-aiLead { margin:0; color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.7; }
 .pw-aiConfirm { display:flex; flex-direction:column; gap:12px; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:transparent; }
 .pw-aiIssues { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--dsw-alias-border-l1); border-left:3px solid var(--dsw-alias-state-warn-primary); border-radius:6px; background:transparent; }
@@ -7036,7 +7259,13 @@ function estimateContextTokens(text) {
         setAiFilesBusy(false)
         setAiFilesFeedback(null)
         aiFocusTriggerRef.current = false
-        setAiImport({ source: workbenchAiMemory.source, error: null, pending: null })
+        setAiImport({
+          source: workbenchAiMemory.source,
+          error: null,
+          pending: null,
+          progress: null,
+          startedAt: null,
+        })
         setActionError(null)
         setNotice(null)
         setLeaveTarget(null)
@@ -7061,10 +7290,13 @@ function estimateContextTokens(text) {
         aiAbortRef.current = null
         if (controller !== null) controller.abort()
         if (busy === 'ai-import') setBusy(null)
+        setAiImport(current => current === null ? current : { ...current, progress: null, startedAt: null })
       }
 
       const returnToAiSource = () => {
-        setAiImport(current => current === null ? current : { ...current, pending: null, error: null })
+        setAiImport(current => current === null
+          ? current
+          : { ...current, pending: null, error: null, progress: null, startedAt: null })
       }
 
       const applyAiImportDraft = (parsed) => {
@@ -7097,16 +7329,24 @@ function estimateContextTokens(text) {
         }
         setAiFilesFeedback(null)
         const controller = new AbortController()
-        let timedOut = false
-        const timeoutId = window.setTimeout(() => {
-          timedOut = true
-          controller.abort()
-        }, AI_TIMEOUT_MS)
         aiAbortRef.current = controller
         setBusy('ai-import')
-        setAiImport(current => current === null ? current : { ...current, error: null, pending: null })
+        setAiImport(current => current === null ? current : {
+          ...current,
+          error: null,
+          pending: null,
+          progress: emptyAiProgress(),
+          startedAt: Date.now(),
+        })
         try {
-          const response = await aiImportPersona(buildAiImportPayload(source, t), controller.signal)
+          const response = await aiImportPersona(
+            buildAiImportPayload(source, t),
+            (progress) => {
+              if (aiAbortRef.current !== controller) return
+              setAiImport(current => current === null ? current : { ...current, progress })
+            },
+            controller.signal,
+          )
           if (controller.signal.aborted) return
           if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
             throw errorWithCode('ai-invalid-output')
@@ -7114,23 +7354,25 @@ function estimateContextTokens(text) {
           const parsed = parseAiResponse(response.text, 'ai-empty')
           const issues = aiDraftIssues(parsed.draft, t)
           if (dirtyRef.current || issues.length > 0) {
-            setAiImport(current => current === null ? current : { ...current, error: null, pending: { ...parsed, issues } })
+            setAiImport(current => current === null ? current : {
+              ...current,
+              error: null,
+              pending: { ...parsed, issues },
+              progress: null,
+              startedAt: null,
+            })
           } else {
             applyAiImportDraft(parsed)
           }
         } catch (error) {
-          if (controller.signal.aborted) {
-            if (timedOut && aiAbortRef.current === controller) {
-              setAiImport(current => current === null ? current : { ...current, error: errorWithCode('ai-timeout') })
-            }
-            return
-          }
+          if (controller.signal.aborted) return
           setAiImport(current => current === null ? current : {
             ...current,
             error: error && typeof error.code === 'string' ? error : errorWithCode('ai-failed'),
+            progress: null,
+            startedAt: null,
           })
         } finally {
-          window.clearTimeout(timeoutId)
           if (aiAbortRef.current === controller) {
             aiAbortRef.current = null
             setBusy(null)
@@ -7238,6 +7480,8 @@ function estimateContextTokens(text) {
           instruction: '',
           error: null,
           pending: null,
+          progress: null,
+          startedAt: null,
         })
         setActionError(null)
         setNotice(null)
@@ -7260,6 +7504,7 @@ function estimateContextTokens(text) {
         aiAssistAbortRef.current = null
         if (controller !== null) controller.abort()
         if (busy === 'ai-assist') setBusy(null)
+        setAiAssist(current => current === null ? current : { ...current, progress: null, startedAt: null })
       }
 
       const stopHistory = () => {
@@ -7354,7 +7599,9 @@ function estimateContextTokens(text) {
       }
 
       const returnToAiAssistConfig = () => {
-        setAiAssist(current => current === null ? current : { ...current, pending: null, error: null })
+        setAiAssist(current => current === null
+          ? current
+          : { ...current, pending: null, error: null, progress: null, startedAt: null })
       }
 
       const updateAiAssistField = (field, value) => {
@@ -7462,16 +7709,24 @@ function estimateContextTokens(text) {
           t,
         )
         const controller = new AbortController()
-        let timedOut = false
-        const timeoutId = window.setTimeout(() => {
-          timedOut = true
-          controller.abort()
-        }, AI_TIMEOUT_MS)
         aiAssistAbortRef.current = controller
         setBusy('ai-assist')
-        setAiAssist(current => current === null ? current : { ...current, error: null, pending: null })
+        setAiAssist(current => current === null ? current : {
+          ...current,
+          error: null,
+          pending: null,
+          progress: emptyAiProgress(),
+          startedAt: Date.now(),
+        })
         try {
-          const response = await aiAssistPersona(payload, controller.signal)
+          const response = await aiAssistPersona(
+            payload,
+            (progress) => {
+              if (aiAssistAbortRef.current !== controller) return
+              setAiAssist(current => current === null ? current : { ...current, progress })
+            },
+            controller.signal,
+          )
           if (controller.signal.aborted) return
           if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
             throw errorWithCode('ai-invalid-output')
@@ -7489,20 +7744,18 @@ function estimateContextTokens(text) {
               draft: parsed.draft,
               included,
             },
+            progress: null,
+            startedAt: null,
           })
         } catch (error) {
-          if (controller.signal.aborted) {
-            if (timedOut && aiAssistAbortRef.current === controller) {
-              setAiAssist(current => current === null ? current : { ...current, error: errorWithCode('ai-timeout') })
-            }
-            return
-          }
+          if (controller.signal.aborted) return
           setAiAssist(current => current === null ? current : {
             ...current,
             error: error && typeof error.code === 'string' ? error : errorWithCode('ai-failed'),
+            progress: null,
+            startedAt: null,
           })
         } finally {
-          window.clearTimeout(timeoutId)
           if (aiAssistAbortRef.current === controller) {
             aiAssistAbortRef.current = null
             setBusy(null)
@@ -7955,8 +8208,8 @@ function estimateContextTokens(text) {
                         : { ...current, source: value, error: null })
                     },
                   })),
-                aiBusy
-                  ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiImportProgress'))
+                aiBusy && aiImport.progress !== null
+                  ? h(AiGenerationProgress, { progress: aiImport.progress, startedAt: aiImport.startedAt, t })
                   : null,
                 aiFilesBusy
                   ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiImportPickingFiles'))
@@ -8216,8 +8469,8 @@ function estimateContextTokens(text) {
                       })
                     },
                   })),
-                assistBusy
-                  ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiAssistProgress'))
+                assistBusy && aiAssist.progress !== null
+                  ? h(AiGenerationProgress, { progress: aiAssist.progress, startedAt: aiAssist.startedAt, t })
                   : null,
                 aiAssist.error !== null
                   ? h('div', { className: 'pw-alert', role: 'alert' }, describeError(aiAssist.error, t))
@@ -8815,6 +9068,10 @@ function estimateContextTokens(text) {
         normalizePayload,
         draftFromImportPreview,
         createWorkbenchStore,
+        emptyAiProgress,
+        normalizeAiProgress,
+        formatAiElapsed,
+        readAiProgressResponse,
       },
     }
   },

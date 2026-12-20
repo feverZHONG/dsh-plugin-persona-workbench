@@ -21,6 +21,7 @@ const SECTIONS = [
   'templates.js',
   'locale.js',
   'errors.js',
+  'ai-progress.js',
   'avatar-crop.js',
   'store.js',
   'styles.js',

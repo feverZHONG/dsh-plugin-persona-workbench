@@ -1,6 +1,6 @@
 {
   "name": "@feverZHONG/dsh-plugin-persona-workbench",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "description": "DSH code plugin: a role persona workbench with avatar cropping and WebP encoding, grouped editing and context injection, AI import and assist, character cards, TTS read-aloud, and local revision history.",

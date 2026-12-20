@@ -842,7 +842,13 @@
         setAiFilesBusy(false)
         setAiFilesFeedback(null)
         aiFocusTriggerRef.current = false
-        setAiImport({ source: workbenchAiMemory.source, error: null, pending: null })
+        setAiImport({
+          source: workbenchAiMemory.source,
+          error: null,
+          pending: null,
+          progress: null,
+          startedAt: null,
+        })
         setActionError(null)
         setNotice(null)
         setLeaveTarget(null)
@@ -867,10 +873,13 @@
         aiAbortRef.current = null
         if (controller !== null) controller.abort()
         if (busy === 'ai-import') setBusy(null)
+        setAiImport(current => current === null ? current : { ...current, progress: null, startedAt: null })
       }
 
       const returnToAiSource = () => {
-        setAiImport(current => current === null ? current : { ...current, pending: null, error: null })
+        setAiImport(current => current === null
+          ? current
+          : { ...current, pending: null, error: null, progress: null, startedAt: null })
       }
 
       const applyAiImportDraft = (parsed) => {
@@ -903,16 +912,24 @@
         }
         setAiFilesFeedback(null)
         const controller = new AbortController()
-        let timedOut = false
-        const timeoutId = window.setTimeout(() => {
-          timedOut = true
-          controller.abort()
-        }, AI_TIMEOUT_MS)
         aiAbortRef.current = controller
         setBusy('ai-import')
-        setAiImport(current => current === null ? current : { ...current, error: null, pending: null })
+        setAiImport(current => current === null ? current : {
+          ...current,
+          error: null,
+          pending: null,
+          progress: emptyAiProgress(),
+          startedAt: Date.now(),
+        })
         try {
-          const response = await aiImportPersona(buildAiImportPayload(source, t), controller.signal)
+          const response = await aiImportPersona(
+            buildAiImportPayload(source, t),
+            (progress) => {
+              if (aiAbortRef.current !== controller) return
+              setAiImport(current => current === null ? current : { ...current, progress })
+            },
+            controller.signal,
+          )
           if (controller.signal.aborted) return
           if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
             throw errorWithCode('ai-invalid-output')
@@ -920,23 +937,25 @@
           const parsed = parseAiResponse(response.text, 'ai-empty')
           const issues = aiDraftIssues(parsed.draft, t)
           if (dirtyRef.current || issues.length > 0) {
-            setAiImport(current => current === null ? current : { ...current, error: null, pending: { ...parsed, issues } })
+            setAiImport(current => current === null ? current : {
+              ...current,
+              error: null,
+              pending: { ...parsed, issues },
+              progress: null,
+              startedAt: null,
+            })
           } else {
             applyAiImportDraft(parsed)
           }
         } catch (error) {
-          if (controller.signal.aborted) {
-            if (timedOut && aiAbortRef.current === controller) {
-              setAiImport(current => current === null ? current : { ...current, error: errorWithCode('ai-timeout') })
-            }
-            return
-          }
+          if (controller.signal.aborted) return
           setAiImport(current => current === null ? current : {
             ...current,
             error: error && typeof error.code === 'string' ? error : errorWithCode('ai-failed'),
+            progress: null,
+            startedAt: null,
           })
         } finally {
-          window.clearTimeout(timeoutId)
           if (aiAbortRef.current === controller) {
             aiAbortRef.current = null
             setBusy(null)
@@ -1044,6 +1063,8 @@
           instruction: '',
           error: null,
           pending: null,
+          progress: null,
+          startedAt: null,
         })
         setActionError(null)
         setNotice(null)
@@ -1066,6 +1087,7 @@
         aiAssistAbortRef.current = null
         if (controller !== null) controller.abort()
         if (busy === 'ai-assist') setBusy(null)
+        setAiAssist(current => current === null ? current : { ...current, progress: null, startedAt: null })
       }
 
       const stopHistory = () => {
@@ -1160,7 +1182,9 @@
       }
 
       const returnToAiAssistConfig = () => {
-        setAiAssist(current => current === null ? current : { ...current, pending: null, error: null })
+        setAiAssist(current => current === null
+          ? current
+          : { ...current, pending: null, error: null, progress: null, startedAt: null })
       }
 
       const updateAiAssistField = (field, value) => {
@@ -1268,16 +1292,24 @@
           t,
         )
         const controller = new AbortController()
-        let timedOut = false
-        const timeoutId = window.setTimeout(() => {
-          timedOut = true
-          controller.abort()
-        }, AI_TIMEOUT_MS)
         aiAssistAbortRef.current = controller
         setBusy('ai-assist')
-        setAiAssist(current => current === null ? current : { ...current, error: null, pending: null })
+        setAiAssist(current => current === null ? current : {
+          ...current,
+          error: null,
+          pending: null,
+          progress: emptyAiProgress(),
+          startedAt: Date.now(),
+        })
         try {
-          const response = await aiAssistPersona(payload, controller.signal)
+          const response = await aiAssistPersona(
+            payload,
+            (progress) => {
+              if (aiAssistAbortRef.current !== controller) return
+              setAiAssist(current => current === null ? current : { ...current, progress })
+            },
+            controller.signal,
+          )
           if (controller.signal.aborted) return
           if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
             throw errorWithCode('ai-invalid-output')
@@ -1295,20 +1327,18 @@
               draft: parsed.draft,
               included,
             },
+            progress: null,
+            startedAt: null,
           })
         } catch (error) {
-          if (controller.signal.aborted) {
-            if (timedOut && aiAssistAbortRef.current === controller) {
-              setAiAssist(current => current === null ? current : { ...current, error: errorWithCode('ai-timeout') })
-            }
-            return
-          }
+          if (controller.signal.aborted) return
           setAiAssist(current => current === null ? current : {
             ...current,
             error: error && typeof error.code === 'string' ? error : errorWithCode('ai-failed'),
+            progress: null,
+            startedAt: null,
           })
         } finally {
-          window.clearTimeout(timeoutId)
           if (aiAssistAbortRef.current === controller) {
             aiAssistAbortRef.current = null
             setBusy(null)
@@ -1761,8 +1791,8 @@
                         : { ...current, source: value, error: null })
                     },
                   })),
-                aiBusy
-                  ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiImportProgress'))
+                aiBusy && aiImport.progress !== null
+                  ? h(AiGenerationProgress, { progress: aiImport.progress, startedAt: aiImport.startedAt, t })
                   : null,
                 aiFilesBusy
                   ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiImportPickingFiles'))
@@ -2022,8 +2052,8 @@
                       })
                     },
                   })),
-                assistBusy
-                  ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiAssistProgress'))
+                assistBusy && aiAssist.progress !== null
+                  ? h(AiGenerationProgress, { progress: aiAssist.progress, startedAt: aiAssist.startedAt, t })
                   : null,
                 aiAssist.error !== null
                   ? h('div', { className: 'pw-alert', role: 'alert' }, describeError(aiAssist.error, t))

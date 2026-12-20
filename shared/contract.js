@@ -53,7 +53,11 @@ export const IMPORT_VERSION = EXPORT_VERSION
 export const MAX_IMPORT_BYTES = 64 * 1024 * 1024
 export const HISTORY_LIMIT = 10
 export const AI_SOURCE_MAX = 20_000
-export const AI_TIMEOUT_MS = 120_000
+/** Private Host-to-Client stream for AI progress and its single terminal event. */
+export const AI_STREAM_MEDIA_TYPE = 'application/x-ndjson'
+export const AI_PROGRESS_HEARTBEAT_MS = 5_000
+export const AI_PROGRESS_COALESCE_MS = 250
+export const AI_PROGRESS_STAGES = ['waiting', 'reasoning', 'generating', 'finalizing']
 export const AI_ASSIST_INSTRUCTION_MAX = 500
 export const TTS_PREVIEW_MAX = 500
 /** Maximum cleaned reply length accepted by the read-aloud endpoint. */
