@@ -148,6 +148,7 @@ After changing `client-src/`, rebuild `client.js`. Delivery validation first che
 
 ## References
 
+- [Development map (Chinese)](docs/DEVELOPMENT-MAP.md): delivered facts, open-source reuse boundaries, directions and anti-directions, candidate validation and stop signals; not a promised schedule
 - [liya-persona-authoring](https://github.com/feverZHONG/liya-persona-authoring)
 - [Character authoring template v1.2](https://www.bilibili.com/read/cv47543229/)
 - [DeepSeek · Token usage](https://api-docs.deepseek.com/zh-cn/quick_start/token_usage/)

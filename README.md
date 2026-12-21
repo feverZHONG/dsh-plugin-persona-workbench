@@ -148,6 +148,7 @@ node test/host.test.mjs
 
 ## 参考
 
+- [总开发地图](docs/DEVELOPMENT-MAP.md)：已交付事实、开源复用边界、方向与反方向、候选验证和停止条件；不是承诺排期
 - [liya-persona-authoring](https://github.com/feverZHONG/liya-persona-authoring)
 - [角色设定模板 v1.2](https://www.bilibili.com/read/cv47543229/)
 - [DeepSeek · Token 用量计算](https://api-docs.deepseek.com/zh-cn/quick_start/token_usage/)
