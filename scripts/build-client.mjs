@@ -24,6 +24,7 @@ const SECTIONS = [
   'errors.js',
   'ai-progress.js',
   'ai-model.js',
+  'audition.js',
   'avatar-crop.js',
   'store.js',
   'styles.js',

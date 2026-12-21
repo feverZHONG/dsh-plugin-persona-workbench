@@ -77,6 +77,11 @@ const TTS_PREVIEW_MAX = 500
 const TTS_READ_MAX_CHARACTERS = 2_000
 /** Maximum raw PCM bytes buffered for one synthesized response. */
 const TTS_AUDIO_MAX_BYTES = 32 * 1024 * 1024
+/** Limits for the disposable, in-memory audition conversation. */
+const AUDITION_USER_MAX_CHARS = 2_000
+const AUDITION_MAX_EXCHANGES = 10
+const AUDITION_REPLY_MAX_TOKENS = 800
+const AUDITION_REPLY_MAX_CHARS = 6_000
 const AI_ASSIST_FIELDS = [
   'name',
   'userAddress',
@@ -3361,6 +3366,44 @@ function edgeVoiceInfo(voice) {
       'toolbar.retry': '重试',
       'toolbar.switching': '正在切换…',
       'header.personaAvatar': '角色人设：{name}',
+      'workbench.auditionTitle': '试演台',
+      'workbench.auditionEyebrow': '角色草稿 · 对话试演',
+      'workbench.auditionSubtitle': '和当前草稿聊两句，看看它会怎样回应。',
+      'workbench.auditionBadge': '仅试演',
+      'workbench.auditionBoundary': '只发送启用的设定和本场对话给所选模型；无工具、不读取真实会话，也不保存角色或本场记录。它只是近似试演，不能证明真实会话中的表现或安全性。',
+      'workbench.auditionPersona': '正在演：{name}',
+      'workbench.auditionStatusStreaming': '回复中…',
+      'workbench.auditionTurns': '已试 {count}/{max} 轮',
+      'workbench.auditionStatusNew': '尚未开始',
+      'workbench.auditionStale': '草稿或模型已变化，本场仍使用开始时的版本。',
+      'workbench.auditionStaleAction': '用当前草稿重新开始',
+      'workbench.auditionLogLabel': '试演对话',
+      'workbench.auditionEmptyReady': '准备好了吗？先和「{name}」说一句。',
+      'workbench.auditionEmptyDraft': '先在上方的编辑区写一个角色名，再开始试演。',
+      'workbench.auditionEmptyHint': '回复只用于本场试演，不会写入真实会话。',
+      'workbench.auditionYou': '你',
+      'workbench.auditionPersonaFallback': '角色',
+      'workbench.auditionTruncated': '本条回复已达长度上限，内容可能未说完。',
+      'workbench.auditionLimitReached': '本场已完成 {max} 轮试演；重新开始可以继续。',
+      'workbench.auditionStopped': '已停止生成，本次输入已放回，未计入本场对话。',
+      'workbench.auditionModelPinned': '本场模型：{model}。重新开始可换模型。',
+      'workbench.auditionInputLabel': '给角色发一条试演消息',
+      'workbench.auditionPlaceholder': '比如：用你的口吻说说，今天为什么不想出门？',
+      'workbench.auditionPlaceholderDisabled': '先填写角色名，再开始试演',
+      'workbench.auditionInputHint': '{count}/{max} 字 · Enter 发送，Shift+Enter 换行',
+      'workbench.auditionRestart': '重新开始',
+      'workbench.auditionStop': '停止',
+      'workbench.auditionSend': '发送',
+      'workbench.auditionPrivacy': '点击发送即表示所选模型提供商会收到启用的角色设定和本场对话，可能产生费用。试演记录只在当前页面内存中。',
+      'error.auditionInvalid': '试演请求无效，请重新开始。',
+      'error.auditionMessageEmpty': '先输入一条试演消息。',
+      'error.auditionMessageTooLong': '这条试演消息超过字数上限，请缩短后重试。',
+      'error.auditionHistoryInvalid': '本场试演记录无效，请重新开始。',
+      'error.auditionLimitReached': '本场试演已达到轮次上限，请重新开始。',
+      'error.auditionEmpty': '模型没有返回可见的角色回复，请重试。',
+      'error.auditionInvalidOutput': '模型回复没有正常结束，本次结果没有计入试演。请重试。',
+      'error.auditionInvalidStream': '试演结果格式无效，本次回复未计入对话。请重试。',
+      'error.auditionFailed': '试演模型调用失败，请检查模型配置或稍后重试。',
       'error.nameRequired': '请填写名字。',
       'error.promptRequired': '请填写人设内容。',
       'error.nameTooLong': '名字过长。',
@@ -3869,6 +3912,44 @@ function edgeVoiceInfo(voice) {
       'toolbar.retry': 'Retry',
       'toolbar.switching': 'Switching…',
       'header.personaAvatar': 'Persona: {name}',
+      'workbench.auditionTitle': 'Audition stage',
+      'workbench.auditionEyebrow': 'Persona draft · Dialogue rehearsal',
+      'workbench.auditionSubtitle': 'Try a few lines with the current draft and see how it responds.',
+      'workbench.auditionBadge': 'Rehearsal only',
+      'workbench.auditionBoundary': 'Only enabled fields and this rehearsal’s messages go to the chosen model; no tools, no real session access, and neither the persona nor this transcript is saved. It is an approximation and cannot prove behavior or safety in a real tool-enabled session.',
+      'workbench.auditionPersona': 'Playing: {name}',
+      'workbench.auditionStatusStreaming': 'Replying…',
+      'workbench.auditionTurns': '{count}/{max} turns tried',
+      'workbench.auditionStatusNew': 'Not started',
+      'workbench.auditionStale': 'The draft or model has changed; this rehearsal still uses the version it started with.',
+      'workbench.auditionStaleAction': 'Restart with current draft',
+      'workbench.auditionLogLabel': 'Rehearsal transcript',
+      'workbench.auditionEmptyReady': 'Ready? Say something to {name}.',
+      'workbench.auditionEmptyDraft': 'Enter a persona name in the editor first to start a rehearsal.',
+      'workbench.auditionEmptyHint': 'Replies belong only to this rehearsal and are not written to a real session.',
+      'workbench.auditionYou': 'You',
+      'workbench.auditionPersonaFallback': 'Persona',
+      'workbench.auditionTruncated': 'This reply reached the length limit and may be unfinished.',
+      'workbench.auditionLimitReached': 'This rehearsal has completed {max} turns. Restart to keep going.',
+      'workbench.auditionStopped': 'Generation stopped. Your message was returned to the input and is not part of this rehearsal.',
+      'workbench.auditionModelPinned': 'Rehearsal model: {model}. Restart to change it.',
+      'workbench.auditionInputLabel': 'Send a rehearsal message to the persona',
+      'workbench.auditionPlaceholder': 'e.g. Tell me in your own voice why you do not want to go out today.',
+      'workbench.auditionPlaceholderDisabled': 'Enter a persona name first',
+      'workbench.auditionInputHint': '{count}/{max} chars · Enter to send, Shift+Enter for a new line',
+      'workbench.auditionRestart': 'Restart',
+      'workbench.auditionStop': 'Stop',
+      'workbench.auditionSend': 'Send',
+      'workbench.auditionPrivacy': 'Sending shares enabled persona fields and this rehearsal with the selected model provider; charges may apply. The transcript stays only in this page’s memory.',
+      'error.auditionInvalid': 'The rehearsal request was invalid. Please restart.',
+      'error.auditionMessageEmpty': 'Enter a rehearsal message first.',
+      'error.auditionMessageTooLong': 'This rehearsal message exceeds the length limit. Shorten it and try again.',
+      'error.auditionHistoryInvalid': 'This rehearsal transcript is invalid. Please restart.',
+      'error.auditionLimitReached': 'This rehearsal reached its turn limit. Please restart.',
+      'error.auditionEmpty': 'The model returned no visible in-character reply. Try again.',
+      'error.auditionInvalidOutput': 'The model reply did not finish normally and was not added to the rehearsal. Try again.',
+      'error.auditionInvalidStream': 'The rehearsal result had an invalid format and was not added to the conversation. Try again.',
+      'error.auditionFailed': 'The rehearsal model call failed. Check the model configuration or try again later.',
       'error.nameRequired': 'Enter a name.',
       'error.promptRequired': 'Enter detailed instructions.',
       'error.nameTooLong': 'The name is too long.',
@@ -4036,6 +4117,15 @@ function edgeVoiceInfo(voice) {
       'ai-connection-lost': 'error.aiConnectionLost',
       'ai-invalid-stream': 'error.aiInvalidStream',
       'ai-truncated': 'error.aiTruncated',
+      'audition-invalid': 'error.auditionInvalid',
+      'audition-message-empty': 'error.auditionMessageEmpty',
+      'audition-message-too-long': 'error.auditionMessageTooLong',
+      'audition-history-invalid': 'error.auditionHistoryInvalid',
+      'audition-limit-reached': 'error.auditionLimitReached',
+      'audition-empty': 'error.auditionEmpty',
+      'audition-invalid-output': 'error.auditionInvalidOutput',
+      'audition-invalid-stream': 'error.auditionInvalidStream',
+      'audition-failed': 'error.auditionFailed',
       conflict: 'error.conflict',
       'persona-not-found': 'error.personaNotFound',
       'invalid-request': 'error.invalidRequest',
@@ -4390,7 +4480,7 @@ function edgeVoiceInfo(voice) {
     }
 
     function AiModelPicker(props) {
-      const { catalog, status, choice, disabled, onChoose, t } = props
+      const { catalog, status, choice, disabled, onChoose, t, id = 'pw-ai-model' } = props
       const selected = normalizeAiModelRef(choice)
       const listed = selected !== null && aiModelInCatalog(catalog, selected)
       const ready = status === 'ready' && catalog.catalogAvailable === true
@@ -4419,16 +4509,494 @@ function edgeVoiceInfo(voice) {
         }
       }
       return h('div', { className: 'pw-field pw-aiModelField' },
-        h('label', { htmlFor: 'pw-ai-model' }, h('span', null, t('workbench.aiModelLabel'))),
+        h('label', { htmlFor: id }, h('span', null, t('workbench.aiModelLabel'))),
         h('select', {
-          id: 'pw-ai-model',
+          id,
           className: 'pw-input',
           value: aiModelOptionValue(selected),
           disabled,
-          'aria-describedby': 'pw-ai-model-hint',
+          'aria-describedby': `${id}-hint`,
           onChange: (event) => { onChoose(parseAiModelOptionValue(event.target.value)) },
         }, options),
-        h('p', { id: 'pw-ai-model-hint', className: 'pw-hint' }, hint))
+        h('p', { id: `${id}-hint`, className: 'pw-hint' }, hint))
+    }
+
+    const AUDITION_DRAFT_FIELDS = [
+      'name', 'origin', 'userAddress', 'selfAddress', 'identity', 'species', 'title', 'aliases',
+      'appearance', 'relationship', 'birthday', 'personalitySurface', 'personalityCore',
+      'abilities', 'weaknesses', 'likes', 'dislikes', 'background', 'speechStyle', 'catchphrases',
+      'emotionFeedback', 'relationships', 'blockEmoji', 'blockTime', 'gender', 'dialogues',
+      'contextGroups', 'prompt',
+    ]
+
+    function auditionTextLength(text) {
+      let count = 0
+      for (const _char of String(text)) count += 1
+      return count
+    }
+
+    function auditionDraftPayload(draft) {
+      const payload = {}
+      if (draft === null || typeof draft !== 'object') return payload
+      for (const field of AUDITION_DRAFT_FIELDS) {
+        if (draft[field] !== undefined) payload[field] = draft[field]
+      }
+      return payload
+    }
+
+    function cloneAuditionDraft(draft) {
+      return JSON.parse(JSON.stringify(auditionDraftPayload(draft)))
+    }
+
+    function auditionDraftMatches(snapshot, draft) {
+      return JSON.stringify(snapshot) === JSON.stringify(auditionDraftPayload(draft))
+    }
+
+    function auditionDraftReady(draft) {
+      return draft !== null && typeof draft === 'object'
+        && typeof draft.name === 'string' && draft.name.trim().length > 0
+    }
+
+    function appendAuditionText(current, extra, truncated = false) {
+      let next = String(current)
+      let count = auditionTextLength(next)
+      for (const char of String(extra)) {
+        if (count >= AUDITION_REPLY_MAX_CHARS) {
+          truncated = true
+          break
+        }
+        next += char
+        count += 1
+      }
+      return { text: next, truncated }
+    }
+
+    function emptyAuditionState() {
+      return {
+        session: null,
+        pending: null,
+        input: '',
+        progress: emptyAiProgress(),
+        status: 'idle',
+        error: null,
+        notice: null,
+      }
+    }
+
+    function auditionReducer(state, action) {
+      if (action.type === 'input') {
+        return { ...state, input: action.value, error: null, notice: null }
+      }
+      if (action.type === 'start') {
+        return {
+          ...state,
+          pending: {
+            userText: action.userText,
+            draft: action.draft,
+            name: action.name,
+            replyText: '',
+            truncated: false,
+            startedAt: action.startedAt,
+          },
+          input: '',
+          progress: emptyAiProgress(),
+          status: 'streaming',
+          error: null,
+          notice: null,
+        }
+      }
+      if (action.type === 'progress') {
+        if (state.pending === null) return state
+        return { ...state, progress: normalizeAiProgress(action.progress) ?? state.progress }
+      }
+      if (action.type === 'delta') {
+        if (state.pending === null) return state
+        const next = appendAuditionText(state.pending.replyText, action.text, state.pending.truncated)
+        if (next.text === state.pending.replyText && !next.truncated) return state
+        return { ...state, pending: { ...state.pending, replyText: next.text, truncated: next.truncated } }
+      }
+      if (action.type === 'commit') {
+        if (state.pending === null) return state
+        const model = normalizeAiModelRef(action.result && action.result.model)
+        if (model === null) {
+          return {
+            ...state,
+            pending: null,
+            input: state.input.length > 0 ? state.input : state.pending.userText,
+            progress: emptyAiProgress(),
+            status: 'idle',
+            error: 'audition-invalid-stream',
+            notice: null,
+          }
+        }
+        const base = state.session === null
+          ? { draft: state.pending.draft, name: state.pending.name, model, messages: [] }
+          : state.session
+        const messages = [
+          ...base.messages,
+          { role: 'user', text: state.pending.userText },
+          { role: 'assistant', text: action.result.text, truncated: action.result.truncated === true },
+        ]
+        return {
+          ...state,
+          session: { ...base, model, messages },
+          pending: null,
+          progress: emptyAiProgress(),
+          status: 'idle',
+          error: null,
+          notice: null,
+        }
+      }
+      if (action.type === 'fail') {
+        if (state.pending === null) return state
+        const restored = state.input.length > 0 ? state.input : state.pending.userText
+        return {
+          ...state,
+          pending: null,
+          input: action.restoreInput === false ? state.input : restored,
+          progress: emptyAiProgress(),
+          status: 'idle',
+          error: action.code ?? null,
+          notice: action.notice ?? null,
+        }
+      }
+      if (action.type === 'restart') {
+        return { ...emptyAuditionState(), notice: action.notice ?? null }
+      }
+      return state
+    }
+
+    async function readAuditionResponse(response, handlers = {}, signal) {
+      const mediaType = typeof response.headers?.get === 'function'
+        ? String(response.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase()
+        : ''
+      const deliver = (name, value) => {
+        const target = handlers[name]
+        if (typeof target === 'function') {
+          try { target(value) } catch { /* Display observers cannot alter a trial. */ }
+        }
+      }
+      if (mediaType !== AI_STREAM_MEDIA_TYPE) {
+        const payload = await readJson(response)
+        if (!response.ok) {
+          const code = payload && typeof payload.code === 'string' ? payload.code : 'http'
+          const message = payload && typeof payload.message === 'string' ? payload.message : `HTTP ${response.status}`
+          throw errorWithCode(code, message)
+        }
+        const model = normalizeAiModelRef(payload && payload.model)
+        if (!payload || typeof payload.text !== 'string' || payload.text.length === 0 || model === null) {
+          throw aiStreamError('audition-invalid-stream')
+        }
+        return { text: payload.text, model, truncated: payload.truncated === true }
+      }
+      if (!response.ok) throw aiStreamError('http')
+      if (response.body === null || typeof response.body?.getReader !== 'function') {
+        throw aiStreamError('audition-invalid-stream')
+      }
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let terminal = null
+      let streamed = ''
+      const acceptLine = (line) => {
+        if (line.trim().length === 0) return
+        let event
+        try { event = JSON.parse(line) } catch { throw aiStreamError('audition-invalid-stream') }
+        if (event === null || typeof event !== 'object' || typeof event.type !== 'string') {
+          throw aiStreamError('audition-invalid-stream')
+        }
+        if (event.type === 'progress') {
+          const progress = normalizeAiProgress(event)
+          if (progress === null) throw aiStreamError('audition-invalid-stream')
+          deliver('onProgress', progress)
+          return
+        }
+        if (event.type === 'delta') {
+          if (typeof event.text !== 'string' || event.text.length === 0) return
+          const next = appendAuditionText(streamed, event.text)
+          const added = next.text.slice(streamed.length)
+          streamed = next.text
+          if (added.length > 0) deliver('onDelta', added)
+          return
+        }
+        if (event.type === 'error') {
+          const code = typeof event.code === 'string' && event.code.length > 0 ? event.code : 'audition-failed'
+          throw aiStreamError(code, typeof event.message === 'string' ? event.message : code)
+        }
+        if (event.type === 'result') {
+          const model = normalizeAiModelRef(event.model)
+          if (typeof event.text !== 'string' || event.text.length === 0 || model === null) {
+            throw aiStreamError('audition-invalid-stream')
+          }
+          terminal = { text: event.text, model, truncated: event.truncated === true }
+        }
+      }
+      try {
+        let done = false
+        while (!done && terminal === null) {
+          if (signal?.aborted) throw aiStreamError('ai-cancelled')
+          const chunk = await reader.read()
+          if (signal?.aborted) throw aiStreamError('ai-cancelled')
+          if (chunk.done) {
+            buffer += decoder.decode()
+            done = true
+          } else {
+            buffer += decoder.decode(chunk.value, { stream: true })
+          }
+          let newline = buffer.indexOf('\n')
+          while (newline !== -1 && terminal === null) {
+            const line = buffer.slice(0, newline).replace(/\r$/, '')
+            buffer = buffer.slice(newline + 1)
+            acceptLine(line)
+            newline = buffer.indexOf('\n')
+          }
+          if (done && terminal === null && buffer.length > 0) {
+            const line = buffer.replace(/\r$/, '')
+            buffer = ''
+            acceptLine(line)
+          }
+        }
+        if (terminal === null) throw aiStreamError('audition-invalid-stream')
+        return terminal
+      } catch (error) {
+        if (signal?.aborted || (error && error.name === 'AbortError')) throw aiStreamError('ai-cancelled')
+        if (error && error.aiStreamError === true) throw error
+        throw aiStreamError('audition-invalid-stream')
+      } finally {
+        try { await reader.cancel() } catch { /* The stream may already be closed. */ }
+        try { reader.releaseLock() } catch { /* Releasing after a stream error is best-effort. */ }
+      }
+    }
+
+    function AuditionPanel(props) {
+      const { draft, t, aiModelCatalog, aiModelStatus, aiModelChoice, onChooseAiModel, runAudition } = props
+      const [state, dispatch] = React.useReducer(auditionReducer, undefined, emptyAuditionState)
+      const stateRef = useRef(state)
+      stateRef.current = state
+      const generationRef = useRef(0)
+      const abortRef = useRef(null)
+      const busyRef = useRef(false)
+      const logRef = useRef(null)
+      const nearBottomRef = useRef(true)
+      const inputRef = useRef(null)
+
+      useEffect(() => () => {
+        generationRef.current += 1
+        busyRef.current = false
+        const controller = abortRef.current
+        abortRef.current = null
+        if (controller !== null) controller.abort()
+      }, [])
+
+      const currentDraft = auditionDraftPayload(draft)
+      const activeDraft = state.pending !== null ? state.pending.draft : (state.session === null ? null : state.session.draft)
+      const activeName = state.pending !== null
+        ? state.pending.name
+        : (state.session === null ? (typeof draft?.name === 'string' ? draft.name.trim() : '') : state.session.name)
+      const currentReady = auditionDraftReady(draft)
+      const streaming = state.status === 'streaming'
+      const stale = activeDraft !== null && !auditionDraftMatches(activeDraft, currentDraft)
+      const completedMessages = state.session === null ? [] : state.session.messages
+      const exchanges = completedMessages.length / 2
+      const atLimit = exchanges >= AUDITION_MAX_EXCHANGES
+      const inputLength = auditionTextLength(state.input)
+      const inputTooLong = inputLength > AUDITION_USER_MAX_CHARS
+      const canType = !streaming && (state.session !== null || currentReady)
+      const transcript = state.pending === null
+        ? completedMessages
+        : [...completedMessages, { role: 'user', text: state.pending.userText }]
+      const pendingReply = state.pending === null ? '' : state.pending.replyText
+
+      useEffect(() => {
+        const node = logRef.current
+        if (node !== null && nearBottomRef.current) node.scrollTop = node.scrollHeight
+      }, [completedMessages.length, pendingReply, state.pending === null ? '' : state.pending.userText])
+
+      const sendAudition = () => {
+        const current = stateRef.current
+        if (busyRef.current || current.status === 'streaming') return
+        const text = current.input.trim()
+        if (text.length === 0 || auditionTextLength(text) > AUDITION_USER_MAX_CHARS) return
+        const base = current.session
+        if (base !== null && base.messages.length / 2 >= AUDITION_MAX_EXCHANGES) return
+        if (base === null && !currentReady) return
+        const snapshot = base === null ? cloneAuditionDraft(draft) : base.draft
+        const name = base === null ? snapshot.name.trim() : base.name
+        const requestedModel = base === null ? normalizeAiModelRef(aiModelChoice) : base.model
+        const generation = generationRef.current + 1
+        generationRef.current = generation
+        busyRef.current = true
+        const controller = new AbortController()
+        abortRef.current = controller
+        dispatch({ type: 'start', userText: text, draft: snapshot, name, startedAt: Date.now() })
+        const previous = base === null ? [] : base.messages
+        runAudition({
+          draft: snapshot,
+          messages: [...previous.map(message => ({ role: message.role, text: message.text })), { role: 'user', text }],
+          ...(requestedModel === null ? {} : { aiModel: requestedModel }),
+        }, {
+          onProgress: (progress) => {
+            if (generation === generationRef.current) dispatch({ type: 'progress', progress })
+          },
+          onDelta: (chunk) => {
+            if (generation === generationRef.current) dispatch({ type: 'delta', text: chunk })
+          },
+        }, controller.signal).then((result) => {
+          if (generation !== generationRef.current || controller.signal.aborted) return
+          abortRef.current = null
+          busyRef.current = false
+          dispatch({ type: 'commit', result })
+        }).catch((error) => {
+          if (generation !== generationRef.current) return
+          abortRef.current = null
+          busyRef.current = false
+          if (controller.signal.aborted) return
+          dispatch({ type: 'fail', restoreInput: true, code: error && typeof error.code === 'string' ? error.code : 'audition-failed' })
+        })
+      }
+
+      const stopAudition = () => {
+        const pending = stateRef.current.pending
+        generationRef.current += 1
+        busyRef.current = false
+        const controller = abortRef.current
+        abortRef.current = null
+        if (controller !== null) controller.abort()
+        if (pending !== null) dispatch({ type: 'fail', restoreInput: true, notice: 'workbench.auditionStopped' })
+      }
+
+      const restartAudition = () => {
+        if (!currentReady) return
+        generationRef.current += 1
+        busyRef.current = false
+        const controller = abortRef.current
+        abortRef.current = null
+        if (controller !== null) controller.abort()
+        dispatch({ type: 'restart' })
+        window.requestAnimationFrame(() => { if (inputRef.current !== null) inputRef.current.focus() })
+      }
+
+      const modelSummary = state.session === null
+        ? ''
+        : aiModelDisplayName(aiModelCatalog, state.session.model)
+
+      return h('aside', { className: 'pw-card pw-audition', 'aria-label': t('workbench.auditionTitle') },
+        h('div', { className: 'pw-auditionHeader' },
+          h('div', { className: 'pw-auditionHeading' },
+            h('div', { className: 'pw-auditionEyebrow' }, t('workbench.auditionEyebrow')),
+            h('h2', null, t('workbench.auditionTitle')),
+            h('p', { className: 'pw-auditionSubtitle' }, t('workbench.auditionSubtitle'))),
+          h('span', { className: 'pw-auditionBadge' }, t('workbench.auditionBadge'))),
+        h('div', { className: 'pw-callout pw-auditionBoundary', role: 'note' },
+          h('p', null, t('workbench.auditionBoundary'))),
+        h('div', { className: 'pw-auditionMeta' },
+          activeName.length > 0
+            ? h('span', { className: 'pw-auditionPersona' }, t('workbench.auditionPersona', { name: activeName }))
+            : null,
+          h('span', null, streaming
+            ? t('workbench.auditionStatusStreaming')
+            : (exchanges > 0 ? t('workbench.auditionTurns', { count: exchanges, max: AUDITION_MAX_EXCHANGES }) : t('workbench.auditionStatusNew')))),
+        stale
+          ? h('div', { className: 'pw-notice pw-auditionStale', role: 'status' },
+            t('workbench.auditionStale'),
+            ' ',
+            h('button', {
+              type: 'button', className: 'pw-linkButton', disabled: !currentReady, onClick: restartAudition,
+            }, t('workbench.auditionStaleAction')))
+          : null,
+        h('div', {
+          className: 'pw-auditionLog',
+          role: 'log',
+          'aria-label': t('workbench.auditionLogLabel'),
+          'aria-live': 'polite',
+          ref: logRef,
+          tabIndex: 0,
+          onScroll: (event) => {
+            const el = event.currentTarget
+            nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 56
+          },
+        },
+        transcript.length === 0 && state.pending === null
+          ? h('div', { className: 'pw-auditionEmpty' },
+            h('div', { className: 'pw-auditionEmptyMark', 'aria-hidden': true }, '“'),
+            h('p', null, currentReady ? t('workbench.auditionEmptyReady', { name: (draft.name || '').trim() }) : t('workbench.auditionEmptyDraft')),
+            h('p', { className: 'pw-hint' }, t('workbench.auditionEmptyHint')))
+          : transcript.map((message, index) => h('div', {
+            key: `${index}:${message.role}`,
+            className: `pw-auditionMessage pw-auditionMessage-${message.role}`,
+          },
+            h('div', { className: 'pw-auditionMessageAuthor' }, message.role === 'user' ? t('workbench.auditionYou') : (activeName || t('workbench.auditionPersonaFallback'))),
+            h('div', { className: 'pw-auditionBubble' }, message.text),
+            message.truncated === true ? h('div', { className: 'pw-auditionTruncated' }, t('workbench.auditionTruncated')) : null)),
+        pendingReply.length > 0
+          ? h('div', { className: 'pw-auditionMessage pw-auditionMessage-assistant', key: 'pendingReply' },
+            h('div', { className: 'pw-auditionMessageAuthor' }, activeName || t('workbench.auditionPersonaFallback')),
+            h('div', { className: 'pw-auditionBubble pw-auditionBubbleLive' }, pendingReply),
+            state.pending.truncated ? h('div', { className: 'pw-auditionTruncated' }, t('workbench.auditionTruncated')) : null)
+          : null,
+        streaming
+          ? h('div', { className: 'pw-auditionProgress' },
+            h(AiGenerationProgress, { progress: state.progress, startedAt: state.pending.startedAt, t }))
+          : null),
+        atLimit
+          ? h('p', { className: 'pw-hint pw-auditionLimit', role: 'status' }, t('workbench.auditionLimitReached', { max: AUDITION_MAX_EXCHANGES }))
+          : null,
+        state.error !== null
+          ? h('div', { className: 'pw-alert pw-auditionFeedback', role: 'alert' }, describeError(errorWithCode(state.error), t))
+          : state.notice !== null
+            ? h('div', { className: 'pw-notice pw-auditionFeedback', role: 'status' }, t(state.notice))
+            : null,
+        h('div', { className: 'pw-auditionModel' },
+          state.session === null
+            ? h(AiModelPicker, {
+              id: 'pw-audition-model',
+              catalog: aiModelCatalog,
+              status: aiModelStatus,
+              choice: aiModelChoice,
+              disabled: streaming,
+              onChoose: onChooseAiModel,
+              t,
+            })
+            : h('p', { className: 'pw-hint' }, t('workbench.auditionModelPinned', { model: modelSummary }))),
+        h('form', {
+          className: 'pw-auditionComposer',
+          onSubmit: (event) => { event.preventDefault(); sendAudition() },
+        },
+          h('label', { htmlFor: 'pw-audition-input', className: 'pw-srOnly' }, t('workbench.auditionInputLabel')),
+          h('textarea', {
+            id: 'pw-audition-input',
+            ref: inputRef,
+            className: 'pw-textarea pw-auditionInput',
+            rows: 2,
+            value: state.input,
+            placeholder: currentReady || state.session !== null ? t('workbench.auditionPlaceholder') : t('workbench.auditionPlaceholderDisabled'),
+            disabled: !canType,
+            'aria-describedby': 'pw-audition-hint',
+            onChange: (event) => { dispatch({ type: 'input', value: event.target.value }) },
+            onKeyDown: (event) => {
+              if (event.key !== 'Enter' || event.shiftKey) return
+              if (event.nativeEvent?.isComposing === true || event.keyCode === 229) return
+              event.preventDefault()
+              sendAudition()
+            },
+          }),
+          h('div', { className: 'pw-auditionComposerFoot' },
+            h('span', { id: 'pw-audition-hint', className: `pw-hint pw-auditionCount${inputTooLong ? ' pw-auditionCountOver' : ''}` },
+              t('workbench.auditionInputHint', { count: inputLength, max: AUDITION_USER_MAX_CHARS })),
+            h('div', { className: 'pw-auditionActions' },
+              (state.session !== null || state.pending !== null)
+                ? h('button', {
+                  type: 'button', className: 'pw-btn', disabled: !currentReady, onClick: restartAudition,
+                }, t('workbench.auditionRestart'))
+                : null,
+              streaming
+                ? h('button', { type: 'button', className: 'pw-btn', onClick: stopAudition }, t('workbench.auditionStop'))
+                : h('button', {
+                  type: 'submit',
+                  className: 'pw-btn pw-btnPrimary',
+                  disabled: !canType || atLimit || state.input.trim().length === 0 || inputTooLong,
+                }, t('workbench.auditionSend'))))),
+        h('p', { className: 'pw-hint pw-auditionPrivacy' }, t('workbench.auditionPrivacy')))
     }
 
     const AVATAR_DEFAULT_VIEW = { zoom: 1, centerX: 0.5, centerY: 0.5 }
@@ -4997,6 +5565,25 @@ function edgeVoiceInfo(voice) {
         return { text }
       }
 
+      async function requestAudition(input, handlers, signal) {
+        let response
+        try {
+          response = await fetch(`${BASE}/audition/stream`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              accept: `${AI_STREAM_MEDIA_TYPE}, application/json;q=0.9`,
+            },
+            body: JSON.stringify(input),
+            signal,
+          })
+        } catch (error) {
+          if (signal?.aborted || (error && error.name === 'AbortError')) throw errorWithCode('ai-cancelled')
+          throw errorWithCode('ai-connection-lost')
+        }
+        return await readAuditionResponse(response, handlers, signal)
+      }
+
       function readState() {
         return request(`${BASE}/state`, { headers: { accept: 'application/json' } })
       }
@@ -5068,6 +5655,7 @@ function edgeVoiceInfo(voice) {
         }),
         aiImportPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-import`, input, onProgress, signal),
         aiAssistPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-assist`, input, onProgress, signal),
+        auditionChat: (input, handlers, signal) => requestAudition(input, handlers, signal),
         aiModels: async (signal) => {
           const payload = await request(`${BASE}/ai/models`, {
             method: 'POST',
@@ -5115,6 +5703,63 @@ function edgeVoiceInfo(voice) {
 .pw-securityNotice { margin-top:8px; max-width:760px; color:var(--dsw-alias-state-warn-primary); }
 .pw-grid { display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:24px; align-items:start; }
 @media (max-width: 860px) { .pw-grid { grid-template-columns:1fr; } .pw-content { padding:20px 20px 40px; } .pw-listPane { max-height:280px; } .pw-list { overflow:auto; } }
+@media (min-width: 1100px) {
+  .pw-content { max-width:1680px; }
+  .pw-grid { grid-template-columns:minmax(200px, 240px) minmax(0, 1fr) minmax(340px, 400px); gap:20px; }
+}
+.pw-srOnly { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0, 0, 0, 0); white-space:nowrap; border:0; }
+.pw-linkButton { padding:0; border:0; background:none; color:inherit; font:inherit; font-weight:500; text-decoration:underline; cursor:pointer; }
+.pw-linkButton:hover:not(:disabled) { text-decoration-thickness:2px; }
+.pw-linkButton:disabled { opacity:.5; cursor:default; }
+.pw-linkButton:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; border-radius:3px; }
+.pw-audition { position:sticky; top:16px; display:flex; flex-direction:column; gap:11px; box-sizing:border-box; align-self:start; min-width:0; height:clamp(480px, calc(100dvh - 96px), 860px); padding:16px; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, var(--dsw-alias-border-l1)); }
+.pw-auditionHeader { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.pw-auditionHeading { min-width:0; }
+.pw-auditionEyebrow { margin-bottom:3px; color:var(--dsw-alias-brand-primary); font-size:11px; line-height:16px; font-weight:500; letter-spacing:.04em; }
+.pw-auditionHeading h2 { margin:0; font-size:17px; line-height:24px; font-weight:600; }
+.pw-auditionSubtitle { margin:4px 0 0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-auditionBadge { flex:none; padding:2px 7px; border:1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 40%, transparent); border-radius:999px; color:var(--dsw-alias-brand-primary); font-size:11px; line-height:17px; white-space:nowrap; }
+.pw-auditionBoundary { padding:8px 10px; }
+.pw-auditionBoundary p { margin:0; font-size:11px; line-height:17px; }
+.pw-auditionMeta { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 10px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-auditionPersona { min-width:0; overflow-wrap:anywhere; color:var(--dsw-alias-label-primary); font-weight:500; }
+.pw-auditionStale { display:flex; flex-wrap:wrap; align-items:center; gap:2px 7px; border-color:var(--dsw-alias-state-warn-primary); background:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent); color:var(--dsw-alias-state-warn-primary); }
+.pw-auditionLog { flex:1; display:flex; flex-direction:column; gap:14px; min-height:120px; padding:12px; overflow:auto; scrollbar-gutter:stable; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; background:var(--dsw-alias-bg-base); }
+.pw-auditionLog:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.pw-auditionEmpty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; flex:1; min-height:150px; padding:16px 8px; text-align:center; }
+.pw-auditionEmptyMark { display:flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:50%; background:color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent); color:var(--dsw-alias-brand-primary); font-family:Georgia, serif; font-size:30px; line-height:1; }
+.pw-auditionEmpty p { max-width:280px; margin:0; font-size:13px; line-height:1.65; overflow-wrap:anywhere; }
+.pw-auditionMessage { display:flex; flex-direction:column; gap:4px; max-width:100%; }
+.pw-auditionMessage-user { align-items:flex-end; }
+.pw-auditionMessage-assistant { align-items:flex-start; }
+.pw-auditionMessageAuthor { max-width:92%; padding:0 3px; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:16px; overflow-wrap:anywhere; }
+.pw-auditionBubble { max-width:92%; padding:9px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }
+.pw-auditionMessage-user .pw-auditionBubble { border-bottom-right-radius:4px; border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 32%, var(--dsw-alias-border-l1)); background:color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-layer-1)); }
+.pw-auditionMessage-assistant .pw-auditionBubble { border-bottom-left-radius:4px; }
+.pw-auditionBubbleLive { box-shadow:inset 2px 0 0 var(--dsw-alias-brand-primary); }
+.pw-auditionTruncated { max-width:92%; color:var(--dsw-alias-state-warn-primary); font-size:11px; line-height:16px; }
+.pw-auditionProgress { flex:none; }
+.pw-auditionLimit { padding:2px 1px; color:var(--dsw-alias-state-warn-primary); }
+.pw-auditionFeedback { overflow-wrap:anywhere; }
+.pw-auditionModel { flex:none; }
+.pw-auditionModel .pw-hint { margin:0; }
+.pw-auditionComposer { display:flex; flex-direction:column; gap:7px; flex:none; }
+.pw-auditionInput { min-height:62px; max-height:150px; resize:vertical; font-size:13px; line-height:20px; }
+.pw-auditionComposerFoot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px; }
+.pw-auditionCount { flex:1 1 150px; }
+.pw-auditionCountOver { color:var(--dsw-alias-state-error-primary); }
+.pw-auditionActions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; }
+.pw-auditionPrivacy { margin-top:-3px; }
+@media (max-width: 1099px) {
+  .pw-audition { position:static; grid-column:1 / -1; width:100%; max-width:960px; height:min(680px, 75dvh); min-height:460px; justify-self:center; }
+}
+@media (max-height: 680px) and (min-width: 1100px) {
+  .pw-audition { position:static; height:auto; max-height:none; min-height:480px; }
+}
+@media (max-width: 520px) {
+  .pw-audition { height:min(640px, 78dvh); padding:13px; }
+  .pw-auditionHeader { flex-wrap:wrap; }
+}
 .pw-card { border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-1); }
 .pw-listPane { display:flex; flex-direction:column; gap:10px; padding:12px; min-width:0; }
 .pw-listHeader { display:flex; align-items:baseline; justify-content:space-between; gap:8px; padding:2px 4px 0; }
@@ -6989,7 +7634,7 @@ function edgeVoiceInfo(voice) {
     }
 
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, aiModels: loadAiModels, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, localeSnapshot, subscribeLocale, setLocale: setDshLocale, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, auditionChat, aiModels: loadAiModels, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, localeSnapshot, subscribeLocale, setLocale: setDshLocale, t } = props
       const localeState = useSyncExternalStore(subscribeLocale, localeSnapshot, localeSnapshot)
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
@@ -9523,7 +10168,18 @@ function edgeVoiceInfo(voice) {
               h('p', null, t('workbench.emptySelectBody')))
         }
 
-        body = h('div', { className: 'pw-grid' }, listPane, editor)
+        body = h('div', { className: 'pw-grid' },
+          listPane,
+          editor,
+          h(AuditionPanel, {
+            draft,
+            t,
+            aiModelCatalog,
+            aiModelStatus,
+            aiModelChoice,
+            onChooseAiModel: chooseAiModel,
+            runAudition: auditionChat,
+          }))
       }
 
       const pageMessages = !creating && selected === undefined && (actionError !== null || notice !== null)
@@ -9604,6 +10260,7 @@ function edgeVoiceInfo(voice) {
           previewPersona: store.previewPersona,
           aiImportPersona: store.aiImportPersona,
           aiAssistPersona: store.aiAssistPersona,
+          auditionChat: store.auditionChat,
           aiModels: store.aiModels,
           personaHistory: store.personaHistory,
           importPersonas: store.importPersonas,
@@ -9727,6 +10384,13 @@ function edgeVoiceInfo(voice) {
         normalizeAiProgress,
         formatAiElapsed,
         readAiProgressResponse,
+        auditionDraftPayload,
+        auditionDraftReady,
+        auditionDraftMatches,
+        auditionReducer,
+        emptyAuditionState,
+        readAuditionResponse,
+        AuditionPanel,
         normalizeAiModelRef,
         readAiModelPreference,
         writeAiModelPreference,

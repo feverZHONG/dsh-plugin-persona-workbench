@@ -120,7 +120,7 @@
     }
 
     function AiModelPicker(props) {
-      const { catalog, status, choice, disabled, onChoose, t } = props
+      const { catalog, status, choice, disabled, onChoose, t, id = 'pw-ai-model' } = props
       const selected = normalizeAiModelRef(choice)
       const listed = selected !== null && aiModelInCatalog(catalog, selected)
       const ready = status === 'ready' && catalog.catalogAvailable === true
@@ -149,14 +149,14 @@
         }
       }
       return h('div', { className: 'pw-field pw-aiModelField' },
-        h('label', { htmlFor: 'pw-ai-model' }, h('span', null, t('workbench.aiModelLabel'))),
+        h('label', { htmlFor: id }, h('span', null, t('workbench.aiModelLabel'))),
         h('select', {
-          id: 'pw-ai-model',
+          id,
           className: 'pw-input',
           value: aiModelOptionValue(selected),
           disabled,
-          'aria-describedby': 'pw-ai-model-hint',
+          'aria-describedby': `${id}-hint`,
           onChange: (event) => { onChoose(parseAiModelOptionValue(event.target.value)) },
         }, options),
-        h('p', { id: 'pw-ai-model-hint', className: 'pw-hint' }, hint))
+        h('p', { id: `${id}-hint`, className: 'pw-hint' }, hint))
     }

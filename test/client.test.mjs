@@ -19,8 +19,17 @@ globalThis.window = {
 const clientSource = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
 eval(clientSource)
 
-const hooks = { useEffect() {}, useMemo() {}, useRef() {}, useState() {} }
-const module = loaded.factory(() => ({ createElement() {}, ...hooks }))
+const hooks = {
+  useEffect() {},
+  useMemo() {},
+  useRef(value) { return { current: value } },
+  useState() {},
+  useReducer(reducer, initialArg, init) { return [init ? init(initialArg) : initialArg, () => {}] },
+}
+const module = loaded.factory(() => ({
+  createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
+  ...hooks,
+}))
 const {
   locales,
   PERSONA_JSON_TEMPLATE,
@@ -91,6 +100,13 @@ const {
   normalizeAiProgress,
   formatAiElapsed,
   readAiProgressResponse,
+  auditionDraftPayload,
+  auditionDraftReady,
+  auditionDraftMatches,
+  auditionReducer,
+  emptyAuditionState,
+  readAuditionResponse,
+  AuditionPanel,
   normalizeAiModelRef,
   readAiModelPreference,
   writeAiModelPreference,
@@ -1879,6 +1895,154 @@ for (const invalid of [
   } finally {
     globalThis.fetch = before
   }
+}
+
+// Audition: draft pinning never sends unrelated media or voice fields.
+{
+  const draft = {
+    name: 'Mira', identity: 'archivist', prompt: 'Speak warmly.', avatar: 'data:image/png;base64,secret',
+    voice: 'dsh:stella', contextGroups: { speech: true }, unrelated: 'drop me',
+  }
+  const snapshot = JSON.parse(JSON.stringify(auditionDraftPayload(draft)))
+  assert.equal(snapshot.name, 'Mira')
+  assert.equal('avatar' in snapshot, false)
+  assert.equal('voice' in snapshot, false)
+  assert.equal('unrelated' in snapshot, false)
+  assert.equal(auditionDraftMatches(snapshot, draft), true)
+  draft.identity = 'changed after start'
+  assert.equal(snapshot.identity, 'archivist')
+  assert.equal(auditionDraftMatches(snapshot, draft), false)
+  assert.equal(auditionDraftReady(draft), true)
+  assert.equal(auditionDraftReady({ name: '   ' }), false)
+  assert.equal(auditionDraftReady(null), false)
+}
+
+// Audition: a turn commits only after the terminal result; stop restores its input.
+{
+  const model = { provider: 'deepseek', model: 'chat' }
+  let state = emptyAuditionState()
+  state = auditionReducer(state, { type: 'input', value: '  Hello, Mira.  ' })
+  const snapshot = { name: 'Mira', identity: 'archivist', prompt: 'Speak warmly.' }
+  state = auditionReducer(state, { type: 'start', userText: 'Hello, Mira.', draft: snapshot, name: 'Mira', startedAt: 10 })
+  assert.equal(state.status, 'streaming')
+  assert.equal(state.input, '')
+  assert.equal(state.session, null)
+  state = auditionReducer(state, { type: 'progress', progress: { stage: 'generating', reasoningChars: 0, outputChars: 2 } })
+  state = auditionReducer(state, { type: 'delta', text: 'Hi ' })
+  state = auditionReducer(state, { type: 'delta', text: 'there.' })
+  assert.equal(state.pending.replyText, 'Hi there.')
+  assert.equal(state.session, null, 'streaming text is not committed history')
+  state = auditionReducer(state, { type: 'delta', text: 'more', })
+  state = auditionReducer(state, { type: 'fail', restoreInput: true, notice: 'workbench.auditionStopped' })
+  assert.equal(state.status, 'idle')
+  assert.equal(state.pending, null)
+  assert.equal(state.input, 'Hello, Mira.')
+  assert.equal(state.session, null)
+  assert.equal(state.notice, 'workbench.auditionStopped')
+  state = auditionReducer(state, { type: 'input', value: 'Hello, Mira.' })
+  assert.equal(state.notice, null)
+  state = auditionReducer(state, { type: 'start', userText: 'Hello, Mira.', draft: snapshot, name: 'Mira', startedAt: 20 })
+  state = auditionReducer(state, { type: 'commit', result: { text: 'Hello from Mira.', model, truncated: false } })
+  assert.equal(state.status, 'idle')
+  assert.equal(state.pending, null)
+  assert.equal(state.session.model.model, 'chat')
+  assert.deepEqual(state.session.messages, [
+    { role: 'user', text: 'Hello, Mira.' },
+    { role: 'assistant', text: 'Hello from Mira.', truncated: false },
+  ])
+  const committed = state.session
+  state = auditionReducer(state, { type: 'start', userText: 'Second.', draft: snapshot, name: 'Mira', startedAt: 30 })
+  state = auditionReducer(state, { type: 'delta', text: 'Partial' })
+  state = auditionReducer(state, { type: 'fail', restoreInput: true, code: 'audition-failed' })
+  assert.equal(state.input, 'Second.')
+  assert.equal(state.error, 'audition-failed')
+  assert.equal(state.session, committed)
+  assert.equal(state.session.messages.length, 2, 'failed turn is absent from history')
+  state = auditionReducer(state, { type: 'commit', result: { text: 'ignored', model } })
+  assert.equal(state.session.messages.length, 2, 'commit without a pending turn is ignored')
+  state = auditionReducer(state, { type: 'restart' })
+  assert.deepEqual(state, emptyAuditionState())
+}
+
+// Audition response reader: fragmented UTF-8 JSON lines, deltas, and terminal metadata.
+function auditionResponse(raw) {
+  return new Response(raw, { status: 200, headers: { 'content-type': 'application/x-ndjson; charset=utf-8' } })
+}
+{
+  const events = [
+    { type: 'progress', stage: 'waiting', reasoningChars: 0, outputChars: 0 },
+    { type: 'delta', text: '你好' },
+    { type: 'progress', stage: 'generating', reasoningChars: 0, outputChars: 2 },
+    { type: 'delta', text: '，Mira。' },
+    { type: 'result', text: '你好，Mira。', model: { provider: 'deepseek', model: 'chat' }, truncated: false },
+  ]
+  const raw = `${events.map(event => JSON.stringify(event)).join('\n')}\n`
+  const stream = new ReadableStream({
+    start(controller) {
+      const bytes = new TextEncoder().encode(raw)
+      for (let offset = 0; offset < bytes.length; offset += 3) controller.enqueue(bytes.slice(offset, offset + 3))
+      controller.close()
+    },
+  })
+  const response = new Response(stream, { status: 200, headers: { 'content-type': 'application/x-ndjson; charset=utf-8' } })
+  const deltas = []
+  const progress = []
+  const result = await readAuditionResponse(response, { onDelta: text => deltas.push(text), onProgress: event => progress.push(event) })
+  assert.equal(deltas.join(''), '你好，Mira。')
+  assert.equal(result.text, '你好，Mira。')
+  assert.deepEqual(result.model, { provider: 'deepseek', model: 'chat' })
+  assert.equal(result.truncated, false)
+  assert.equal(progress.at(-1).stage, 'generating')
+
+  const missing = await auditionResponse(`${JSON.stringify(events[1])}\n`)
+  await assert.rejects(() => readAuditionResponse(missing), error => error.code === 'audition-invalid-stream')
+  const failed = await auditionResponse(`${JSON.stringify({ type: 'error', code: 'audition-failed', message: 'Nope.' })}\n`)
+  await assert.rejects(() => readAuditionResponse(failed), error => error.code === 'audition-failed')
+  const malformed = await auditionResponse('not json\n')
+  await assert.rejects(() => readAuditionResponse(malformed), error => error.code === 'audition-invalid-stream')
+  const json = new Response(JSON.stringify({ text: 'Hello.', model: { provider: 'p', model: 'm' }, truncated: true }), {
+    status: 200, headers: { 'content-type': 'application/json' },
+  })
+  assert.deepEqual(await readAuditionResponse(json), { text: 'Hello.', model: { provider: 'p', model: 'm' }, truncated: true })
+  const refused = new Response(JSON.stringify({ code: 'ai-unavailable', message: 'No model.' }), {
+    status: 503, headers: { 'content-type': 'application/json' },
+  })
+  await assert.rejects(() => readAuditionResponse(refused), error => error.code === 'ai-unavailable')
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(() => readAuditionResponse(missing, {}, controller.signal), error => error.code === 'ai-cancelled')
+}
+
+// Audition initial render: the right-hand stage is present with an empty draft,
+// its composer is disabled, and the model picker has its own DOM ids.
+{
+  const translate = key => locales.zh[key] ?? key
+  const tree = AuditionPanel({
+    draft: { name: '', contextGroups: defaultContextGroups() },
+    t: translate,
+    aiModelCatalog: normalizeAiModelCatalog({ catalogAvailable: true, providers: [{ id: 'p', name: 'P', models: [{ id: 'm', name: 'M' }] }], defaultSelection: { provider: 'p', model: 'm' } }),
+    aiModelStatus: 'ready',
+    aiModelChoice: null,
+    onChooseAiModel() {},
+    runAudition() { throw new Error('must not run on initial render') },
+  })
+  assert.equal(tree.props.className.includes('pw-audition'), true)
+  assert.equal(tree.props['aria-label'], locales.zh['workbench.auditionTitle'])
+  const walk = (node, out = []) => {
+    if (Array.isArray(node)) { for (const item of node) walk(item, out); return out }
+    if (node === null || typeof node !== 'object') return out
+    out.push(node)
+    if (node.children !== undefined) walk(node.children, out)
+    return out
+  }
+  const nodes = walk(tree)
+  const textarea = nodes.find(node => node.type === 'textarea')
+  const picker = nodes.find(node => node.props?.id === 'pw-audition-model')
+  assert.equal(textarea.props.disabled, true)
+  assert.ok(textarea.props.placeholder.length > 0)
+  assert.ok(picker)
+  assert.ok(nodes.some(node => node.type === 'button' && node.props.type === 'submit' && node.props.disabled === true))
+  assert.ok(nodes.some(node => node.props && node.props.role === 'note'))
 }
 
 console.log('client tests passed')

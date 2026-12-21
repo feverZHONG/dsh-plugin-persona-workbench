@@ -68,6 +68,25 @@
         return { text }
       }
 
+      async function requestAudition(input, handlers, signal) {
+        let response
+        try {
+          response = await fetch(`${BASE}/audition/stream`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              accept: `${AI_STREAM_MEDIA_TYPE}, application/json;q=0.9`,
+            },
+            body: JSON.stringify(input),
+            signal,
+          })
+        } catch (error) {
+          if (signal?.aborted || (error && error.name === 'AbortError')) throw errorWithCode('ai-cancelled')
+          throw errorWithCode('ai-connection-lost')
+        }
+        return await readAuditionResponse(response, handlers, signal)
+      }
+
       function readState() {
         return request(`${BASE}/state`, { headers: { accept: 'application/json' } })
       }
@@ -139,6 +158,7 @@
         }),
         aiImportPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-import`, input, onProgress, signal),
         aiAssistPersona: (input, onProgress, signal) => requestAiProgress(`${BASE}/personas/ai-assist`, input, onProgress, signal),
+        auditionChat: (input, handlers, signal) => requestAudition(input, handlers, signal),
         aiModels: async (signal) => {
           const payload = await request(`${BASE}/ai/models`, {
             method: 'POST',

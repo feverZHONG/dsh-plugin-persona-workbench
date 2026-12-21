@@ -1,5 +1,5 @@
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, aiModels: loadAiModels, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, localeSnapshot, subscribeLocale, setLocale: setDshLocale, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, auditionChat, aiModels: loadAiModels, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, localeSnapshot, subscribeLocale, setLocale: setDshLocale, t } = props
       const localeState = useSyncExternalStore(subscribeLocale, localeSnapshot, localeSnapshot)
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
@@ -2533,7 +2533,18 @@
               h('p', null, t('workbench.emptySelectBody')))
         }
 
-        body = h('div', { className: 'pw-grid' }, listPane, editor)
+        body = h('div', { className: 'pw-grid' },
+          listPane,
+          editor,
+          h(AuditionPanel, {
+            draft,
+            t,
+            aiModelCatalog,
+            aiModelStatus,
+            aiModelChoice,
+            onChooseAiModel: chooseAiModel,
+            runAudition: auditionChat,
+          }))
       }
 
       const pageMessages = !creating && selected === undefined && (actionError !== null || notice !== null)
