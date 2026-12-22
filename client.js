@@ -5597,12 +5597,21 @@ function edgeVoiceInfo(voice) {
       let loadPromise = null
       let mutationEpoch = 0
       let refreshSequence = 0
+      let activeMutations = 0
+      let refreshInFlight = 0
+      let refreshQueued = false
+      let refreshRequests = 0
       let channel = null
       let channelListener = null
+      const queueRefresh = () => {
+        refreshRequests += 1
+        refreshQueued = true
+        if (activeMutations === 0) void refresh()
+      }
       if (typeof BroadcastChannel === 'function') {
         try {
           channel = new BroadcastChannel('dsh.persona-workbench')
-          channelListener = () => { void refresh() }
+          channelListener = queueRefresh
           channel.addEventListener('message', channelListener)
         } catch {
           channel = null
@@ -5691,17 +5700,35 @@ function edgeVoiceInfo(voice) {
 
       async function refresh() {
         const epoch = mutationEpoch
+        const requestedAt = refreshRequests
         const sequence = ++refreshSequence
+        refreshInFlight += 1
         try {
           const payload = await readState()
-          if (epoch !== mutationEpoch || sequence !== refreshSequence) return
+          if (sequence !== refreshSequence) return
+          if (epoch !== mutationEpoch || requestedAt !== refreshRequests) {
+            refreshQueued = true
+            return
+          }
+          refreshQueued = false
           update({ status: 'ready', ...payload, error: null })
         } catch {
           // Keep the last good snapshot; the next focus or explicit retry reads again.
+        } finally {
+          refreshInFlight -= 1
+          if (refreshInFlight === 0 && activeMutations === 0 && refreshQueued) {
+            refreshQueued = false
+            void refresh()
+          }
         }
       }
 
       async function mutate(path, body, apply) {
+        activeMutations += 1
+        if (refreshInFlight > 0) {
+          refreshRequests += 1
+          refreshQueued = true
+        }
         update({ pending: snapshot.pending + 1 })
         try {
           const payload = await request(path, {
@@ -5716,6 +5743,11 @@ function edgeVoiceInfo(voice) {
           return { ...payload, personas: snapshot.personas, selections: snapshot.selections }
         } finally {
           update({ pending: snapshot.pending - 1 })
+          activeMutations -= 1
+          if (activeMutations === 0 && refreshInFlight === 0 && refreshQueued) {
+            refreshQueued = false
+            void refresh()
+          }
         }
       }
 

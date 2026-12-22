@@ -1643,6 +1643,51 @@ try {
   globalThis.fetch = originalFetch
 }
 
+// A remote change that arrives while a local save is in flight must not be
+// swallowed by the local delta update. The queued refresh reconciles the tab.
+{
+  const priorFetch = globalThis.fetch
+  const tabA = { id: 'a', name: 'Kept', revision: 1, userAddress: 'you', prompt: 'P' }
+  const tabB = { id: 'b', name: 'Deleted remotely', revision: 1, userAddress: 'you', prompt: 'Q' }
+  let releaseSave
+  let releaseRefresh
+  const saveGate = new Promise(resolve => { releaseSave = resolve })
+  const refreshGate = new Promise(resolve => { releaseRefresh = resolve })
+  let gets = 0
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') {
+      await saveGate
+      return new Response(JSON.stringify({ savedPersonaId: 'b', savedPersona: { ...tabB, name: 'Saved locally', revision: 2 } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    gets += 1
+    if (gets === 1) return new Response(JSON.stringify({ personas: [tabA, tabB], selections: { keep: 'a', gone: 'b' } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (gets === 2) {
+      await refreshGate
+      return new Response(JSON.stringify({ personas: [tabA], selections: { keep: 'a' } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    return new Response(JSON.stringify({ personas: [tabA], selections: { keep: 'a' } }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  try {
+    const store = createWorkbenchStore()
+    await store.load()
+    const saving = store.savePersona({ id: 'b', name: 'Saved locally', userAddress: 'you', prompt: 'Q' })
+    const refreshing = store.refresh()
+    releaseSave()
+    await saving
+    assert.deepEqual(store.source.getSnapshot().personas.map(persona => persona.id), ['a', 'b'], 'the local delta applies immediately')
+    releaseRefresh()
+    await refreshing
+    for (let tick = 0; tick < 4; tick += 1) await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(store.source.getSnapshot().personas.map(persona => persona.id), ['a'], 'a queued refresh removes the remotely deleted persona')
+    assert.deepEqual(store.source.getSnapshot().selections, { keep: 'a' })
+    assert.equal(store.source.getSnapshot().pending, 0)
+    assert.equal(gets, 3)
+    store.dispose()
+  } finally {
+    globalThis.fetch = priorFetch
+  }
+}
+
 // AI progress values are strict, elapsed time is display-only, and the old fixed timeout is gone.
 assert.deepEqual(emptyAiProgress(), { stage: 'waiting', reasoningChars: 0, outputChars: 0 })
 assert.deepEqual(normalizeAiProgress({ stage: 'reasoning', reasoningChars: 7, outputChars: 0 }), {
