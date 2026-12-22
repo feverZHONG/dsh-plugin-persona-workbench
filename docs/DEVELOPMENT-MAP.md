@@ -1,14 +1,15 @@
 # 角色人设工作台 · 总开发地图
 
-> 地图版本：3 · 修订日期：2026-12-21 · 核对时已发布版本：v2.8.0
+> 地图版本：4 · 修订日期：2026-12-22 · 核对时已发布版本：v2.8.1
 >
 > 这是探索底图，不是承诺排期。已交付事实、外部观察、推断和赌注分开写；未获用户另行批准并写成版本计划的候选，不进入开发。地图只记仍然影响判断的证据与门槛，交付细节交给源码、专题文档和 Git 历史。
 
 ## 当前坐标
 
 - **产品论点（待验证）：** 角色人设工作台在 DSH 里整理、维护、携带角色人设，让它在会话中持续生效，并能在编辑器右侧直接试当前草稿。v2.8.0 已补齐“可编辑、可携带、可注入、可看见／听见、可就近试聊”；作者是否因此更常修订、改得更好、愿意回来，仍未有行为数据。
-- **当前基线：** v2.8.0（2026-12-21）。右侧试演台已交付，用户已确认在真实 DSH 界面可以使用；这是 n=1 的可用性验收，不是效果证明。功能入口、边界与操作说明以 [README「试演台」](../README.md#试演台右侧对话预演) 为准，机制证据在[宿主实现](../lib/audition.js)、[舞台组件](../client-src/audition.js)和[测试](../test/audition.test.mjs)。其余已交付能力只在下方基线与外部复用表保留结论和证据，不抄规格。
+- **当前基线：** v2.8.1（2026-12-22）。右侧试演台已交付并经用户确认真实 DSH 界面可用（n=1 可用性验收，不是效果证明）；v2.8.1 是稳定性与隐私加固，没有新增方向。功能入口、边界与操作说明以 [README「试演台」](../README.md#试演台右侧对话预演) 为准，机制证据在[宿主实现](../lib/audition.js)、[舞台组件](../client-src/audition.js)和[测试](../test/audition.test.mjs)。其余已交付能力只在下方基线与外部复用表保留结论和证据，不抄规格。
 - **证据边界：** Host、Client 与试演自动测试通过只证明代码路径与限制；没有用户访谈、静默遥测、留存、付费或角色效果对照。GitHub 互动数量不能证明实际使用或无人使用。
+- **加固与遗留工程债：** v2.8.1 修复了写响应回传整库头像、Edge 正文进入命令行、试演推理预算过小、无公开朗读状态时缺少降级提示、WebP 不可用无 PNG 回退、角色卡候选块不校验 CRC、文档扩展版本矛盾、目录不可用清除模型选择等问题。仍保留低优先工程债：可删列表用下标 key、自增高文本框每键强制重测、多实例重复注入样式、缺解压能力只报笼统错误、导出文件名未防 Windows 保留名/可能切代理对、AI 结果与 NDJSON 行缓冲无独立上限。C6（Host 不限制模型必须在目录中）符合 DSH 允许未列模型的宽松语义；C8（流式已开始后 HTTP 仍为 200）是错误通过终止事件表达的协议语义，不是已批准功能。
 - **现在最大的问题：**
   1. **可用之后有人持续用吗？** 作者是否在保存前先试、据回复改一个字段再重开、隔一段时间自愿回来？便捷入口也可能只是新鲜玩具，不能把可点开当价值。
   2. **试聊是否足以支持改稿决定？** 现在只有无工具的一轮轮普通模型对话，没有遮版旧／新稿对照、评分或复跑记录。作者能否指出可执行修订、是否需要轻量 GSB，仍待证据。
@@ -138,7 +139,7 @@ v2.8.0 已交付并经用户确认真实界面可用，B 已从方向候选移�
 
 以下外部页面与 GitHub 仓库均于 **2026-12-21** 访问。GitHub 许可、提交／版本和公开说明以当日核对为准；论文仅用于一般机制，本次读摘要或页首，未复现实验，不能当作本插件或 DSH 所配模型的疗效证明。
 
-- **本仓事实：** [README](../README.md)（v2.8.0）、[Host 注册](../index.js)、[试演实现](../lib/audition.js)、[右侧舞台](../client-src/audition.js)、[试演测试](../test/audition.test.mjs)、[上下文边界与软约束](../lib/context-text.js)、[字段契约](../shared/contract.js)、[角色卡实现](../client-src/character-card.js)、[声音实现](../lib/tts.js)、[自动测试](../test/host.test.mjs)。2026-12-21 构建检查与 Host／Client／试演自动测试通过，用户已确认真实 DSH 界面可以使用；没有真实使用效果数据；语音试听、升级／压缩／fork 与安全渗透测试仍未完成。
+- **本仓事实：** [README](../README.md)（v2.8.1）、[Host 注册](../index.js)、[试演实现](../lib/audition.js)、[右侧舞台](../client-src/audition.js)、[试演测试](../test/audition.test.mjs)、[上下文边界与软约束](../lib/context-text.js)、[字段契约](../shared/contract.js)、[角色卡实现](../client-src/character-card.js)、[声音实现](../lib/tts.js)、[自动测试](../test/host.test.mjs)。2026-12-22 构建检查、交付校验与 Host／Client／试演自动测试通过（新增推理空回复、增量写响应、stdin 传声、PNG 回退、CRC、缺失朗读标记等回归）；用户此前已确认真实 DSH 界面可以使用，v2.8.1 后的修复没有逐项在真实界面复验；没有真实使用效果数据，语音试听、升级／压缩／fork 与安全渗透测试仍未完成。
 - **DSH 安装事实：** 运行时 `Runtime.getVersion` 为 0.3.0-rc.4；核对安装的 `@deepseek-ai/dsh-system-prompt`、`dsh-compaction`／`dsh-compaction-basic`、`dsh-llm`、`dsh-text-to-speech`、`dsh-text-to-speech-deepseek`、`dsh-subagent*`、`dsh-storage-domain`、`dsh-host-webserver` 等包的 README／相关源码及只读接口。`ctx.systemPrompt.context()` 的用户角色快照、每个新步骤装配时求值、压缩后重投、无跨插件人设 service、TTS 当前为实验性／单提供商、DeepSeek TTS 为云端，均有安装包文档或源码依据；动态失效、真实 token／缓存、fork 继承旧快照后的复杂情形仍是待实测边界。
 - **同工作区另一仓库的本地观察：** 学习搭子 v1.4.0 的 `client-src/roles.js` 同源请求 `persona-workbench/state`，再把这些数据白名单投影成有限的角色展示字段；这是 2026-12-21 对本地两仓的核对，不是工作台承诺的公共 API。该仓库未公开，不能作为可公开访问的来源链接，也不据此声称有外部客户。
 - **相邻实现与轮子：** [SillyTavern](https://github.com/SillyTavern/SillyTavern)（核对提交 `591f1eb`，AGPL-3.0）、[DSH-SoulMojito](https://github.com/LingyeSoul/DSH-SoulMojito)（v0.8.1，提交 `9173fbe`，GPL-3.0）、[Soul Desk](https://github.com/ousiqwq/dsh-soul-desk)（0.5.5，`844f615`，MIT）、[Persona Memory](https://github.com/ifenc/dsh-persona-memory)（0.9.5，`5d0e320`，MIT）、[dsh-plugin-soul](https://github.com/CC19990113/dsh-plugin-soul)（v0.5.0，`488395a`，MIT）、[YUAN/dsh-plugin-persona](https://github.com/YUAN-OVO66/dsh-plugin-persona)（0.1.0，`7d70d93`，无识别许可）、[DSH-Mem0](https://github.com/light-cheng/DSH-Mem0)（v0.6.5，`7fd1846`，MIT 加衍生声明）。还核对了 [Mem0](https://github.com/mem0ai/mem0)（Apache-2.0）、[Letta Code](https://github.com/letta-ai/letta-code)（Apache-2.0）、[Graphiti](https://github.com/getzep/graphiti)（Apache-2.0）、[Kokoro](https://github.com/hexgrad/kokoro) 与 [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) 的公开资源；只用于判断是否重造／直接依赖，未安装、运行或做独立质量排名。旧兼容声明、许可和模型权重授权须分别看，MIT 代码不授权声线或权重。
@@ -156,3 +157,4 @@ v2.8.0 已交付并经用户确认真实界面可用，B 已从方向候选移�
 | 2026-12-21 | v2.7.0（`20e92ac`） | 首次建立地图；核对 v2.7.0 代码／测试、DSH 0.3.0-rc.4 安装契约、相邻 DSH 开源实现、CCv2/V3 规范及角色保真／自评研究 | 初版：把“人格字段更多”从目标降为待证机制；确立作者闭环为首要验证，无损携带为低承诺可逆的工程期权；完整运行时、自动记忆、克隆与留存型陪伴列入明确不优先；D 只作条件性契约，E/F/G 暂不投入版本级资源。没有已交付方向被地图登记为批准实现。 |
 | 2026-12-21 | v2.8.0 | 用户明确选择 B，并用工作台右侧专用对话框作为最快确认方式；v2.8.0 交付试演台。另核对火山方舟 PromptPilot 官方概述、调优与计费文档 | B 从候选成为已交付原型，原“先手工盲评再上界面”门槛被用户明确替换；当前推进改为验证作者是否真的用它改稿。PromptPilot 证明通用批量评测、评分、版本比较与自动改写已商业化，新增为复用参照与反方向：不接 API、不重造评分台，后续只可能借鉴固定／匿名对照和 GSB 由作者判断，或由用户主动发起可选导出。 |
 | 2026-12-21 | v2.8.0（地图 v3） | 用户确认右侧试演台“可以用了” | 可用性已确认，B 交付细节从主线删除，基线只留证据入口、边界与未决门槛；当前仅保留真实使用观察，不新增候选或自动升级评分台。 |
+| 2026-12-22 | v2.8.1（地图 v4） | 对最新代码核实问题并完成八项加固修复；逐项补回归、推送，未新增用户方向 | 产品方向与优先级不变，当前仍是观察真实使用；交付基线改为 v2.8.1。剩余低优先工程债明确留在基线，不包装成下一版本需求；Host/模拟测试通过不等于真实界面或实际效果已验证。 |
