@@ -1882,6 +1882,10 @@ function edgeVoiceInfo(voice) {
       return String.fromCharCode(...chunk.data.subarray(0, separator))
     }
 
+    function pngChunkCrcValid(bytes, chunk) {
+      return crc32(bytes.subarray(chunk.start + 4, chunk.end - 4)) === readPngUint32(bytes, chunk.end - 4)
+    }
+
     function isCharacterCardTextChunk(chunk) {
       const keyword = pngChunkKeyword(chunk)
       return keyword === 'chara' || keyword === 'ccv3'
@@ -1999,6 +2003,10 @@ function edgeVoiceInfo(voice) {
       let remainingBytes = CHARACTER_CARD_METADATA_MAX_BYTES
       for (const chunk of chunks) {
         if (chunk.type !== 'tEXt' && chunk.type !== 'zTXt' && chunk.type !== 'iTXt') continue
+        if (!isCharacterCardTextChunk(chunk)) continue
+        // A damaged ancillary metadata chunk must not become a trusted card
+        // candidate. CRC detects accidental corruption; it is not a signature.
+        if (!pngChunkCrcValid(bytes, chunk)) continue
         try {
           const candidate = await pngChunkCardPayload(chunk, remainingBytes)
           if (candidate !== null) {

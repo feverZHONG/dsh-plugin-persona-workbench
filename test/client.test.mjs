@@ -631,6 +631,30 @@ function testPngWithChunk(png, chunk) {
   return result
 }
 
+function firstCardPngChunk(png) {
+  let offset = 8
+  while (offset + 12 <= png.length) {
+    const view = new DataView(png.buffer, png.byteOffset + offset)
+    const length = view.getUint32(0)
+    const type = String.fromCharCode(...png.subarray(offset + 4, offset + 8))
+    const data = png.subarray(offset + 8, offset + 8 + length)
+    if ((type === 'tEXt' || type === 'zTXt' || type === 'iTXt')
+      && new TextDecoder().decode(data.subarray(0, 6)).startsWith('chara\0')) {
+      return { start: offset, end: offset + 12 + length }
+    }
+    offset += 12 + length
+  }
+  throw new Error('test card PNG has no chara chunk')
+}
+
+const validCardChunkRange = firstCardPngChunk(pngWithCard)
+const validCardChunk = pngWithCard.slice(validCardChunkRange.start, validCardChunkRange.end)
+const badCrcCardPng = pngWithCard.slice()
+badCrcCardPng[validCardChunkRange.end - 1] ^= 0xff
+await assert.rejects(parseCharacterCardPng(badCrcCardPng), error => error.code === 'character-card-invalid')
+const badThenGoodPng = testPngWithChunk(badCrcCardPng, validCardChunk)
+assert.equal((await parseCharacterCardPng(badThenGoodPng)).data.name, exportedCard.name, 'a later valid candidate survives an earlier bad CRC')
+
 const compressedCardText = deflateSync(Buffer.from(JSON.stringify(exportedCard), 'utf8'))
 const pngWithCompressedItxt = testPngWithChunk(sourcePng, testItxtChunk('chara', compressedCardText))
 assert.equal((await parseCharacterCardPng(pngWithCompressedItxt)).data.name, exportedCard.data.name)

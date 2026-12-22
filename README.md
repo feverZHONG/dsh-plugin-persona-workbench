@@ -86,7 +86,7 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台代码插件：在左侧�
 ## 角色卡兼容
 
 - 导入支持 V2 JSON / PNG（`chara` / `ccv3` 文本块）和 V1/V3 公共字段；`name`、`description + system_prompt`、`personality`、`scenario`、`mes_example`、`tags` 会映射到人设字段。
-- PNG 的 `tEXt`、`zTXt`、`iTXt` 仅对 `chara`／`ccv3` 元数据做有界读取：压缩与未压缩文本按实际字节计入同一 8 MiB 总预算，最多接受 32 个候选文本块；流式解压一旦超过剩余预算立即取消并返回 `character-card-too-large`。超过 1 MiB 的 PNG 图像本体不会作为头像保存，但不影响其卡片文本在预算内读取。
+- PNG 的 `tEXt`、`zTXt`、`iTXt` 仅对 `chara`／`ccv3` 元数据做有界读取：先核对候选块 CRC，损坏的块会被跳过；压缩与未压缩文本按实际字节计入同一 8 MiB 总预算，最多接受 32 个候选文本块；流式解压一旦超过剩余预算立即取消并返回 `character-card-too-large`。CRC 用于识别意外损坏，不是防篡改签名。超过 1 MiB 的 PNG 图像本体不会作为头像保存，但不影响其卡片文本在预算内读取。
 - `first_mes`、`alternate_greetings`、`character_book`、`post_history_instructions` 暂不映射，会在预览中列出。
 - 导出标准字段供其他应用读取；完整人设写入 `extensions.dsh-persona-workbench`（当前扩展版本 4），回导可保留专有字段与原出处。v4 相对 v3 把角色 `voice` 保存为带来源的引用（`dsh:` 或 `edge:`）；`origin` 原出处并非 v4 才新增。PNG 使用角色头像或生成占位图。
 
