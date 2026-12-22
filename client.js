@@ -80,7 +80,7 @@ const TTS_AUDIO_MAX_BYTES = 32 * 1024 * 1024
 /** Limits for the disposable, in-memory audition conversation. */
 const AUDITION_USER_MAX_CHARS = 2_000
 const AUDITION_MAX_EXCHANGES = 10
-const AUDITION_REPLY_MAX_TOKENS = 800
+const AUDITION_REPLY_MAX_TOKENS = 4_096
 const AUDITION_REPLY_MAX_CHARS = 6_000
 const AI_ASSIST_FIELDS = [
   'name',
@@ -3401,6 +3401,7 @@ function edgeVoiceInfo(voice) {
       'error.auditionHistoryInvalid': '本场试演记录无效，请重新开始。',
       'error.auditionLimitReached': '本场试演已达到轮次上限，请重新开始。',
       'error.auditionEmpty': '模型没有返回可见的角色回复，请重试。',
+      'error.auditionReasoningExhausted': '模型把本次输出额度用在推理上，还没来得及生成可见回复。可以重试、换一个模型，或在模型设置中降低推理强度。',
       'error.auditionInvalidOutput': '模型回复没有正常结束，本次结果没有计入试演。请重试。',
       'error.auditionInvalidStream': '试演结果格式无效，本次回复未计入对话。请重试。',
       'error.auditionFailed': '试演模型调用失败，请检查模型配置或稍后重试。',
@@ -3947,6 +3948,7 @@ function edgeVoiceInfo(voice) {
       'error.auditionHistoryInvalid': 'This rehearsal transcript is invalid. Please restart.',
       'error.auditionLimitReached': 'This rehearsal reached its turn limit. Please restart.',
       'error.auditionEmpty': 'The model returned no visible in-character reply. Try again.',
+      'error.auditionReasoningExhausted': 'The model used this reply budget for reasoning before producing visible text. Try again, choose another model, or lower the reasoning effort in model settings.',
       'error.auditionInvalidOutput': 'The model reply did not finish normally and was not added to the rehearsal. Try again.',
       'error.auditionInvalidStream': 'The rehearsal result had an invalid format and was not added to the conversation. Try again.',
       'error.auditionFailed': 'The rehearsal model call failed. Check the model configuration or try again later.',
@@ -4123,6 +4125,7 @@ function edgeVoiceInfo(voice) {
       'audition-history-invalid': 'error.auditionHistoryInvalid',
       'audition-limit-reached': 'error.auditionLimitReached',
       'audition-empty': 'error.auditionEmpty',
+      'audition-reasoning-exhausted': 'error.auditionReasoningExhausted',
       'audition-invalid-output': 'error.auditionInvalidOutput',
       'audition-invalid-stream': 'error.auditionInvalidStream',
       'audition-failed': 'error.auditionFailed',

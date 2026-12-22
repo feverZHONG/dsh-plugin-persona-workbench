@@ -136,6 +136,30 @@ const fallback = await runAudition(context({
 assert.equal(fallback.text, 'Whole reply.')
 assert.deepEqual(fallbackDeltas, ['Whole reply.'])
 
+// Reasoning uses the same output budget. A reasoning-only max-token finish has
+// its own diagnosis; visible text after some reasoning is still preserved.
+const reasoningSeen = []
+const reasoningContext = context({
+  llm: fakeLlm([
+    { type: 'reasoning-delta', index: 0, text: 'considering the voice' },
+    finish('max-tokens'),
+  ], options => reasoningSeen.push(options)),
+  defaultModel: { currentSelection: () => ({ provider: 'reasoner', model: 'thinking', reasoningEffort: 'high' }) },
+})
+await assert.rejects(
+  () => runAudition(reasoningContext, base),
+  error => error.code === 'audition-reasoning-exhausted' && error.status === 502,
+)
+assert.equal(reasoningSeen[0].maxTokens, 4096)
+assert.equal(reasoningSeen[0].reasoningEffort, 'high')
+const partialReasoning = await runAudition(context({ llm: fakeLlm([
+  { type: 'reasoning-delta', index: 0, text: 'thinking' },
+  { type: 'text-delta', index: 1, text: 'Visible answer.' },
+  finish('max-tokens'),
+]) }), base)
+assert.equal(partialReasoning.text, 'Visible answer.')
+assert.equal(partialReasoning.truncated, true)
+
 // Explicit model overrides the default; truncated generation keeps its text and is labelled.
 const explicitSeen = []
 const explicit = await runAudition(context({ llm: fakeLlm([

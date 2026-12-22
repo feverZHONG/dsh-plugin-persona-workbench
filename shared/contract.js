@@ -67,7 +67,7 @@ export const TTS_AUDIO_MAX_BYTES = 32 * 1024 * 1024
 /** Limits for the disposable, in-memory audition conversation. */
 export const AUDITION_USER_MAX_CHARS = 2_000
 export const AUDITION_MAX_EXCHANGES = 10
-export const AUDITION_REPLY_MAX_TOKENS = 800
+export const AUDITION_REPLY_MAX_TOKENS = 4_096
 export const AUDITION_REPLY_MAX_CHARS = 6_000
 export const AI_ASSIST_FIELDS = [
   'name',
