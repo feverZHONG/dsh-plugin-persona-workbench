@@ -152,6 +152,14 @@ await assert.rejects(
 )
 assert.equal(reasoningSeen[0].maxTokens, 4096)
 assert.equal(reasoningSeen[0].reasoningEffort, 'high')
+await assert.rejects(
+  () => runAudition(context({ llm: fakeLlm([
+    { type: 'reasoning-delta', index: 0, text: 'thinking but stopped normally' },
+    finish('stop'),
+  ]) }), base),
+  error => error.code === 'audition-empty',
+  'reasoning text followed by a normal empty stop is not reported as an exhausted budget',
+)
 const partialReasoning = await runAudition(context({ llm: fakeLlm([
   { type: 'reasoning-delta', index: 0, text: 'thinking' },
   { type: 'text-delta', index: 1, text: 'Visible answer.' },
