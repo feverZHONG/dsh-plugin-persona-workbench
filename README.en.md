@@ -88,7 +88,7 @@ Character counts use the actual string. Tokens are estimated in the browser from
 - Imports V2 JSON and PNG (`chara` / `ccv3` text chunks) plus common V1/V3 fields. `name`, `description + system_prompt`, `personality`, `scenario`, `mes_example`, and `tags` map to persona fields.
 - PNG `tEXt`, `zTXt`, and `iTXt` are read only for `chara` / `ccv3` metadata and only within bounds. Compressed and uncompressed text count toward one shared 8 MiB budget by actual bytes, and at most 32 candidate text chunks are considered. Streaming decompression stops and returns `character-card-too-large` as soon as it exceeds the remaining budget. A PNG image body larger than 1 MiB is not saved as an avatar, but its card text can still be read within the budget.
 - `first_mes`, `alternate_greetings`, `character_book`, and `post_history_instructions` are not mapped yet and appear in the preview.
-- Exports standard fields for other applications to read. The full persona is stored under `extensions.dsh-persona-workbench` (extension version 3), so a round trip preserves plugin-specific fields and the origin. PNG export uses the character avatar or a generated placeholder.
+- Exports standard fields for other applications to read. The full persona is stored under `extensions.dsh-persona-workbench` (current extension version 4), so a round trip preserves plugin-specific fields and the origin. Compared with v3, v4 saves the persona `voice` as a source-qualified reference (`dsh:` or `edge:`); the `origin` field itself is not new in v4. PNG export uses the character avatar or a generated placeholder.
 
 ## Version history, origin, and voice
 
