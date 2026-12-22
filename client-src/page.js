@@ -85,13 +85,9 @@
           const normalized = normalizeAiModelCatalog(catalog)
           setAiModelCatalog(normalized)
           setAiModelStatus('ready')
-          setAiModelChoice(current => {
-            if (current !== null && !aiModelInCatalog(normalized, current)) {
-              writeAiModelPreference(null)
-              return null
-            }
-            return current
-          })
+          // A catalog snapshot may be empty while the model service is
+          // starting or temporarily unavailable. Keep the saved explicit
+          // choice; only the user choosing the default clears it.
         }).catch(() => {
           if (!controller.signal.aborted) setAiModelStatus('error')
         })

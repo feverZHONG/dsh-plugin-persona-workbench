@@ -126,11 +126,13 @@
       const ready = status === 'ready' && catalog.catalogAvailable === true
       const hint = status === 'loading'
         ? t('workbench.aiModelLoading')
-        : ready && catalog.providers.length > 0
-          ? t('workbench.aiModelHint')
-          : ready
-            ? t('workbench.aiModelEmpty')
-            : t('workbench.aiModelUnavailable')
+        : selected !== null && !listed
+          ? t('workbench.aiModelSavedHint')
+          : ready && catalog.providers.length > 0
+            ? t('workbench.aiModelHint')
+            : ready
+              ? t('workbench.aiModelEmpty')
+              : t('workbench.aiModelUnavailable')
       const defaultLabel = catalog.defaultSelection === null
         ? t('workbench.aiModelFollowDefault')
         : t('workbench.aiModelFollowDefaultNamed', { model: aiModelDisplayName(catalog, catalog.defaultSelection) })

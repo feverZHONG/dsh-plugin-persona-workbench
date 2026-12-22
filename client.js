@@ -3323,6 +3323,7 @@ function edgeVoiceInfo(voice) {
       'workbench.aiModelFollowDefault': '跟随 DSH 默认模型',
       'workbench.aiModelFollowDefaultNamed': '跟随 DSH 默认 · {model}',
       'workbench.aiModelSavedChoice': '已保存的选择 · {model}',
+      'workbench.aiModelSavedHint': '已保存的显式模型暂时不在目录中。插件仍会尝试使用它；若调用失败，可改选默认或其他模型。',
       'workbench.aiModelHint': '默认跟随 DSH 当前默认模型；若它不可用或受限，可在这里改选其他模型。选择只用于本插件的 AI 操作，不会修改 DSH 默认、当前会话模型或全局设置。',
       'workbench.aiModelLoading': '正在读取可用模型…',
       'workbench.aiModelEmpty': 'DSH 暂未列出可选模型；仍可先使用默认模型。',
@@ -3871,6 +3872,7 @@ function edgeVoiceInfo(voice) {
       'workbench.aiModelFollowDefault': 'Use DSH default model',
       'workbench.aiModelFollowDefaultNamed': 'Use DSH default · {model}',
       'workbench.aiModelSavedChoice': 'Saved selection · {model}',
+      'workbench.aiModelSavedHint': 'Your saved explicit model is not in the current catalog. The plugin will still try it; if the call fails, choose the default or another model.',
       'workbench.aiModelHint': 'The DSH current default is used unless you choose another model here. Select an alternative if it is unavailable or limited. This choice applies only to this plugin\'s AI actions; it does not change the DSH default, the current session model, or global settings.',
       'workbench.aiModelLoading': 'Loading available models…',
       'workbench.aiModelEmpty': 'DSH listed no selectable models; the default model is still available.',
@@ -4538,11 +4540,13 @@ function edgeVoiceInfo(voice) {
       const ready = status === 'ready' && catalog.catalogAvailable === true
       const hint = status === 'loading'
         ? t('workbench.aiModelLoading')
-        : ready && catalog.providers.length > 0
-          ? t('workbench.aiModelHint')
-          : ready
-            ? t('workbench.aiModelEmpty')
-            : t('workbench.aiModelUnavailable')
+        : selected !== null && !listed
+          ? t('workbench.aiModelSavedHint')
+          : ready && catalog.providers.length > 0
+            ? t('workbench.aiModelHint')
+            : ready
+              ? t('workbench.aiModelEmpty')
+              : t('workbench.aiModelUnavailable')
       const defaultLabel = catalog.defaultSelection === null
         ? t('workbench.aiModelFollowDefault')
         : t('workbench.aiModelFollowDefaultNamed', { model: aiModelDisplayName(catalog, catalog.defaultSelection) })
@@ -7843,13 +7847,9 @@ function edgeVoiceInfo(voice) {
           const normalized = normalizeAiModelCatalog(catalog)
           setAiModelCatalog(normalized)
           setAiModelStatus('ready')
-          setAiModelChoice(current => {
-            if (current !== null && !aiModelInCatalog(normalized, current)) {
-              writeAiModelPreference(null)
-              return null
-            }
-            return current
-          })
+          // A catalog snapshot may be empty while the model service is
+          // starting or temporarily unavailable. Keep the saved explicit
+          // choice; only the user choosing the default clears it.
         }).catch(() => {
           if (!controller.signal.aborted) setAiModelStatus('error')
         })

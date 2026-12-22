@@ -1905,6 +1905,10 @@ for (const invalid of [
   assert.equal(aiModelInCatalog(catalog, { provider: 'deepseek', model: 'retired' }), false)
   assert.equal(aiModelDisplayName(catalog, { provider: 'deepseek', model: 'deepseek-chat' }), 'deepseek · deepseek-chat')
   assert.equal(aiModelDisplayName(catalog, { provider: 'gone', model: 'old' }), 'gone · old')
+  const unavailableCatalog = normalizeAiModelCatalog({ catalogAvailable: false, providers: [], defaultSelection: null })
+  const savedUnlistedChoice = { provider: 'gone', model: 'old' }
+  assert.equal(aiModelInCatalog(unavailableCatalog, savedUnlistedChoice), false)
+  assert.equal(aiModelDisplayName(unavailableCatalog, savedUnlistedChoice), 'gone · old', 'a saved unlisted choice still has a stable label')
   const choice = { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' }
   assert.equal(aiModelOptionValue(choice), '{"provider":"deepseek","model":"deepseek-chat"}')
   assert.deepEqual(parseAiModelOptionValue(aiModelOptionValue(choice)), { provider: 'deepseek', model: 'deepseek-chat' })
