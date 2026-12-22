@@ -36,5 +36,8 @@
       if (payload && typeof payload.updatedAt === 'string') normalized.updatedAt = payload.updatedAt
       if (payload && Array.isArray(payload.history)) normalized.history = payload.history
       if (payload && typeof payload.catalogAvailable === 'boolean') normalized.aiModels = normalizeAiModelCatalog(payload)
+      if (payload && payload.savedPersona !== null && typeof payload.savedPersona === 'object' && !Array.isArray(payload.savedPersona)) normalized.savedPersona = payload.savedPersona
+      if (payload && Array.isArray(payload.importedPersonas)) normalized.importedPersonas = payload.importedPersonas.filter(item => item !== null && typeof item === 'object' && !Array.isArray(item))
+      if (payload && typeof payload.deletedPersonaId === 'string') normalized.deletedPersonaId = payload.deletedPersonaId
       return normalized
     }

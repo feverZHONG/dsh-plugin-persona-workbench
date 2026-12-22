@@ -85,6 +85,19 @@ async function createRuntime(storageValue, options = {}) {
     },
   }
   await apply(ctx)
+  const stateView = () => {
+    const value = stored && typeof stored === 'object' ? stored : {}
+    return {
+      personas: (Array.isArray(value.personas) ? value.personas : []).map(({ history, ...persona }) => persona),
+      selections: value.selections && typeof value.selections === 'object' ? value.selections : {},
+    }
+  }
+  for (const route of routes.values()) {
+    // Test-client convenience: legacy assertions read the state the browser
+    // now reconstructs from incremental write responses. Raw API checks pass
+    // { raw: true } and never use this merged view.
+    if ([SAVE, IMPORT, DELETE, SELECT].includes(route.path)) route.stateView = stateView
+  }
   return {
     routes,
     contexts,
@@ -111,7 +124,13 @@ function request(route, method, body, options = {}) {
     },
   }
   return Promise.resolve(route.handler(req, res, { principal: { kind: 'owner' } }))
-    .then(() => ({ status: res.statusCode, body: responseBody }))
+    .then(() => {
+      if (!options.raw && res.statusCode === 200 && route.stateView !== undefined
+        && responseBody !== null && typeof responseBody === 'object' && responseBody.personas === undefined) {
+        responseBody = { ...responseBody, ...route.stateView() }
+      }
+      return { status: res.statusCode, body: responseBody }
+    })
 }
 
 function requestAs(route, method, body, peer) {
@@ -1179,7 +1198,8 @@ const aiBody = {
 }
 result = await request(aiRoute, 'POST', aiBody)
 assert.equal(result.status, 200)
-assert.equal(result.body.personas.length, 0)
+assert.equal(result.body.personas, undefined, 'AI import returns its result without echoing the persona library')
+assert.equal(aiRuntime.stored, undefined, 'AI import alone persists nothing')
 assert.deepEqual(JSON.parse(result.body.text), aiModelOutput)
 assert.equal(aiCaptured.provider, 'test-provider')
 assert.equal(aiCaptured.model, 'test-model')
@@ -2424,5 +2444,37 @@ assert.equal(result.body.code, 'invalid-request')
 result = await request(historyRoute, 'POST', { id: 'missing-persona' })
 assert.equal(result.status, 404)
 assert.equal(result.body.code, 'persona-not-found')
+
+// Incremental write responses: the browser gets only changed records, never
+// everybody's avatars. The GET state endpoint remains the full snapshot.
+{
+  const deltaRuntime = await createRuntime()
+  let raw = await request(deltaRuntime.routes.get(SAVE), 'POST', { name: 'Delta One', userAddress: 'you', prompt: 'Speak.' }, { raw: true })
+  assert.equal(raw.status, 200)
+  assert.equal(raw.body.personas, undefined)
+  assert.equal(raw.body.selections, undefined)
+  assert.equal(raw.body.savedPersona.name, 'Delta One')
+  assert.equal(raw.body.savedPersona.revision, 1)
+  assert.equal(Object.hasOwn(raw.body.savedPersona, 'history'), false)
+  const firstId = raw.body.savedPersonaId
+  raw = await request(deltaRuntime.routes.get(SAVE), 'POST', { name: 'Delta Two', userAddress: 'you', prompt: 'Whisper.' }, { raw: true })
+  assert.equal(raw.body.personas, undefined)
+  assert.equal(raw.body.savedPersona.name, 'Delta Two')
+  const secondId = raw.body.savedPersonaId
+  raw = await request(deltaRuntime.routes.get(SELECT), 'POST', { sessionId: 'delta-session', personaId: firstId }, { raw: true })
+  assert.equal(raw.body.personas, undefined)
+  assert.equal(raw.body.selectedPersonaId, firstId)
+  assert.deepEqual(raw.body.selections, { 'delta-session': firstId })
+  raw = await request(deltaRuntime.routes.get(DELETE), 'POST', { id: firstId }, { raw: true })
+  assert.equal(raw.body.personas, undefined)
+  assert.equal(raw.body.deletedPersonaId, firstId)
+  assert.deepEqual(raw.body.selections, {})
+  const full = await request(deltaRuntime.routes.get(STATE), 'GET', undefined, { raw: true })
+  assert.deepEqual(full.body.personas.map(persona => persona.id), [secondId])
+  assert.deepEqual(full.body.selections, {})
+  raw = await request(deltaRuntime.routes.get(PREVIEW), 'POST', { name: 'Delta Two', userAddress: 'you', prompt: 'Whisper.' }, { raw: true })
+  assert.equal(typeof raw.body.text, 'string')
+  assert.equal(raw.body.personas, undefined, 'preview is not a state sync response')
+}
 
 console.log('host tests passed')

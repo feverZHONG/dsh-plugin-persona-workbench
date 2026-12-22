@@ -67,7 +67,6 @@ export async function apply(ctx) {
 
   function registerPostRoute(path, handle, options = {}) {
     const maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES
-    const includeState = options.includeState !== false
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact',
       auth: 'required',
@@ -145,9 +144,7 @@ export async function apply(ctx) {
           }
           const extra = await handle(body, controller.signal)
           if (controller.signal.aborted || res.writableEnded) return
-          sendJson(res, 200, includeState
-            ? { ...store.snapshot(), ...(isRecord(extra) ? extra : {}) }
-            : (isRecord(extra) ? extra : {}))
+          sendJson(res, 200, isRecord(extra) ? extra : {})
         } catch (error) {
           if (controller.signal.aborted || res.writableEnded) return
           if (error instanceof ApiError) {
@@ -186,15 +183,14 @@ export async function apply(ctx) {
   registerGetRoute(ROUTES.tts, () => ttsCatalog(ctx))
 
   registerPostRoute(ROUTES.save, async (body) => {
-    const savedPersonaId = await store.savePersona(parseSaveBody(body))
-    return { savedPersonaId }
+    return await store.savePersona(parseSaveBody(body))
   })
   registerPostRoute(ROUTES.history, async (body) => {
     if (typeof body.id !== 'string' || body.id.length === 0 || body.id.length > 200) {
       throw new ApiError(400, 'invalid-request', 'Persona id is required.')
     }
     return store.personaHistory(body.id)
-  }, { includeState: false })
+  })
   registerPostRoute(ROUTES.preview, async (body) => {
     const fields = parsePersonaFields(body)
     const addressDetails = parsePersonaAddressDetails(body)
@@ -215,10 +211,10 @@ export async function apply(ctx) {
   registerPostRoute(ROUTES.ttsPreview, async (body, signal) => await previewSpeech(ctx, body, signal), { includeState: false })
   registerPostRoute(ROUTES.ttsRead, async (body, signal) => await readPersonaMessage(ctx, store, body, signal), { includeState: false })
   registerPostRoute(ROUTES.delete, async (body) => {
-    await store.deletePersona(parseDeleteBody(body))
+    return await store.deletePersona(parseDeleteBody(body))
   })
   registerPostRoute(ROUTES.select, async (body) => {
     const { sessionId, personaId } = parseSelectBody(body)
-    await store.selectPersona(sessionId, personaId)
+    return await store.selectPersona(sessionId, personaId)
   })
 }

@@ -1574,7 +1574,7 @@ globalThis.fetch = async (url, init) => {
     return {
       ok: true,
       status: 200,
-      async json() { return { personas: savedStorePersonas, selections: {}, savedPersonaId: 'saved' } },
+      async json() { return { savedPersonaId: 'saved', savedPersona: { ...savedStorePersonas[0], revision: 1 } } },
     }
   }
   return await new Promise(resolve => {
@@ -2043,6 +2043,49 @@ function auditionResponse(raw) {
   assert.ok(picker)
   assert.ok(nodes.some(node => node.type === 'button' && node.props.type === 'submit' && node.props.disabled === true))
   assert.ok(nodes.some(node => node.props && node.props.role === 'note'))
+}
+
+// Audition and persona writes keep browser state in sync from small deltas.
+{
+  const previousFetch = globalThis.fetch
+  const first = { id: 'first', name: 'First', revision: 1, avatar: 'data:image/png;base64,QQ==', prompt: 'P', userAddress: 'you' }
+  const second = { id: 'second', name: 'Second', revision: 1, avatar: 'data:image/png;base64,Qg==', prompt: 'Q', userAddress: 'you' }
+  const requested = []
+  globalThis.fetch = async (url, init = {}) => {
+    requested.push({ url, method: init.method ?? 'GET', body: init.body === undefined ? undefined : JSON.parse(init.body) })
+    if (url === 'persona-workbench/state') return new Response(JSON.stringify({ personas: [first], selections: { s1: 'first' } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url === 'persona-workbench/personas/save') {
+      const input = JSON.parse(init.body)
+      return new Response(JSON.stringify({ savedPersonaId: input.id ?? 'second', savedPersona: input.id === 'first' ? { ...first, name: 'First edited', revision: 2 } : second }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    if (url === 'persona-workbench/personas/import') return new Response(JSON.stringify({ importedCount: 1, skippedNames: [], importedPersonas: [second] }), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url === 'persona-workbench/sessions/select') return new Response(JSON.stringify({ selectedPersonaId: 'first', selections: { s1: 'first', s2: 'first' } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url === 'persona-workbench/personas/delete') return new Response(JSON.stringify({ deletedPersonaId: 'first', selections: { s2: 'first' } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    throw new Error(`unexpected fetch ${url}`)
+  }
+  try {
+    const store = createWorkbenchStore()
+    await store.load()
+    assert.deepEqual(store.source.getSnapshot().personas, [first])
+    let payload = await store.savePersona({ id: 'first', name: 'First edited', userAddress: 'you', prompt: 'P' })
+    assert.equal(payload.personas.length, 1)
+    assert.equal(payload.personas[0].name, 'First edited')
+    assert.equal(payload.personas[0].avatar, first.avatar, 'an unchanged existing avatar survives a delta save')
+    assert.equal(store.source.getSnapshot().personas[0].revision, 2)
+    payload = await store.importPersonas({ format: 'dsh-persona-workbench', version: 1, personas: [] })
+    assert.equal(payload.personas.length, 2)
+    assert.deepEqual(store.source.getSnapshot().personas.map(persona => persona.id), ['first', 'second'])
+    payload = await store.selectPersona('s2', 'first')
+    assert.deepEqual(payload.selections, { s1: 'first', s2: 'first' })
+    assert.equal(store.source.getSnapshot().selections.s2, 'first')
+    payload = await store.deletePersona('first')
+    assert.deepEqual(store.source.getSnapshot().personas.map(persona => persona.id), ['second'])
+    assert.deepEqual(payload.personas, store.source.getSnapshot().personas)
+    assert.equal(JSON.stringify(requested.find(call => call.url.endsWith('/personas/delete')).body), '{"id":"first"}')
+    store.dispose()
+  } finally {
+    globalThis.fetch = previousFetch
+  }
 }
 
 console.log('client tests passed')

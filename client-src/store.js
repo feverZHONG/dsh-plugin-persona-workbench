@@ -1,3 +1,9 @@
+    function normalizePublicPersona(value) {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+      if (typeof value.id !== 'string' || value.id.length === 0 || !Number.isInteger(value.revision)) return null
+      return value
+    }
+
     function createWorkbenchStore() {
       let snapshot = {
         status: 'loading',
@@ -122,7 +128,7 @@
         }
       }
 
-      async function mutate(path, body) {
+      async function mutate(path, body, apply) {
         update({ pending: snapshot.pending + 1 })
         try {
           const payload = await request(path, {
@@ -130,11 +136,11 @@
             headers: { 'content-type': 'application/json', accept: 'application/json' },
             body: JSON.stringify(body),
           })
-          const nextState = { personas: payload.personas, selections: payload.selections }
+          const nextState = apply(payload, snapshot)
           mutationEpoch += 1
-          update({ status: 'ready', ...nextState, error: null })
+          update({ status: 'ready', personas: nextState.personas, selections: nextState.selections, error: null })
           if (channel !== null) channel.postMessage({ type: 'changed' })
-          return payload
+          return { ...payload, personas: snapshot.personas, selections: snapshot.selections }
         } finally {
           update({ pending: snapshot.pending - 1 })
         }
@@ -150,7 +156,17 @@
         },
         load,
         refresh,
-        savePersona: (input) => mutate(`${BASE}/personas/save`, input),
+        savePersona: (input) => mutate(`${BASE}/personas/save`, input, (payload, current) => {
+          const saved = normalizePublicPersona(payload.savedPersona)
+          if (saved === null) return { personas: current.personas, selections: current.selections }
+          const index = current.personas.findIndex(persona => persona.id === saved.id)
+          return {
+            personas: index === -1
+              ? [...current.personas, saved]
+              : current.personas.map(persona => persona.id === saved.id ? saved : persona),
+            selections: current.selections,
+          }
+        }),
         previewPersona: (input) => request(`${BASE}/personas/preview`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
@@ -174,9 +190,18 @@
           body: JSON.stringify({ id }),
           signal,
         }),
-        importPersonas: (input) => mutate(`${BASE}/personas/import`, input),
-        deletePersona: (id) => mutate(`${BASE}/personas/delete`, { id }),
-        selectPersona: (sessionId, personaId) => mutate(`${BASE}/sessions/select`, { sessionId, personaId }),
+        importPersonas: (input) => mutate(`${BASE}/personas/import`, input, (payload, current) => {
+          const imported = (payload.importedPersonas ?? []).map(normalizePublicPersona).filter(persona => persona !== null)
+          return { personas: [...current.personas, ...imported], selections: current.selections }
+        }),
+        deletePersona: (id) => mutate(`${BASE}/personas/delete`, { id }, (payload, current) => ({
+          personas: current.personas.filter(persona => persona.id !== payload.deletedPersonaId),
+          selections: payload.selections ?? current.selections,
+        })),
+        selectPersona: (sessionId, personaId) => mutate(`${BASE}/sessions/select`, { sessionId, personaId }, (payload, current) => ({
+          personas: current.personas,
+          selections: payload.selections ?? current.selections,
+        })),
         focusPersona: (personaId) => {
           update({ focusPersonaId: typeof personaId === 'string' ? personaId : null })
         },
