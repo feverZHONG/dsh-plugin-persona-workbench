@@ -13,6 +13,10 @@
       listeners: new Set(),
       observer: null,
     }
+    const personaNativeSpeechSupportStore = {
+      detected: false,
+      listeners: new Set(),
+    }
 
     function personaSpeechSubscribe(listener) {
       personaSpeechStore.listeners.add(listener)
@@ -61,6 +65,31 @@
       }
     }
 
+    function personaNativeSpeechDetected(root) {
+      const scope = root === undefined ? (typeof document === 'undefined' ? null : document) : root
+      if (scope === null || scope === undefined || typeof scope.querySelector !== 'function') return false
+      try {
+        return scope.querySelector('[data-read-aloud]') !== null
+      } catch {
+        return false
+      }
+    }
+
+    function personaNativeSpeechSupportSubscribe(listener) {
+      personaNativeSpeechSupportStore.listeners.add(listener)
+      return () => { personaNativeSpeechSupportStore.listeners.delete(listener) }
+    }
+
+    function personaNativeSpeechSupportGetSnapshot() {
+      return personaNativeSpeechSupportStore.detected
+    }
+
+    function personaNativeSpeechSupportPublish(detected) {
+      if (personaNativeSpeechSupportStore.detected === detected) return
+      personaNativeSpeechSupportStore.detected = detected
+      for (const listener of [...personaNativeSpeechSupportStore.listeners]) listener()
+    }
+
     function personaNativeSpeechPublish(active) {
       if (personaNativeSpeechStore.active === active) return
       personaNativeSpeechStore.active = active
@@ -76,6 +105,7 @@
     function personaNativeSpeechRefresh() {
       const active = personaNativeSpeechActive()
       personaNativeSpeechPublish(active)
+      personaNativeSpeechSupportPublish(active || personaNativeSpeechDetected())
       if (!active) return
       if (personaSpeechStore.snapshot.phase !== 'idle' || personaSpeechStore.source !== null
         || personaSpeechRequest.controller !== null) {
@@ -106,6 +136,7 @@
         observer.disconnect()
         personaNativeSpeechStore.observer = null
         personaNativeSpeechPublish(false)
+        personaNativeSpeechSupportPublish(false)
       }
     }
 
@@ -226,6 +257,10 @@
 
     function usePersonaNativeSpeechState() {
       return useSyncExternalStore(personaNativeSpeechSubscribe, personaNativeSpeechGetSnapshot)
+    }
+
+    function usePersonaNativeSpeechSupported() {
+      return useSyncExternalStore(personaNativeSpeechSupportSubscribe, personaNativeSpeechSupportGetSnapshot)
     }
 
     const personaVoiceCatalogStore = {

@@ -67,6 +67,8 @@ const {
   crc32,
   requestPersonaSpeech,
   personaNativeSpeechActive,
+  personaNativeSpeechDetected,
+  personaNativeSpeechSupportGetSnapshot,
   personaNativeSpeechGetSnapshot,
   personaNativeSpeechWatch,
   personaSpeechGetSnapshot,
@@ -1443,12 +1445,16 @@ assert.equal(personaNativeSpeechActive({ querySelector: () => null }), false)
 assert.equal(personaNativeSpeechActive({ querySelector: selector => selector === nativeSpeechSelector ? {} : null }), true)
 assert.equal(personaNativeSpeechActive(null), false)
 assert.equal(personaNativeSpeechActive({ querySelector() { throw new Error('unavailable') } }), false)
+assert.equal(personaNativeSpeechDetected({ querySelector: selector => selector === '[data-read-aloud]' ? {} : null }), true)
+assert.equal(personaNativeSpeechDetected({ querySelector: () => null }), false)
+assert.equal(personaNativeSpeechDetected({ querySelector() { throw new Error('unavailable') } }), false)
 
 const originalSpeechDocument = globalThis.document
 const originalMutationObserver = globalThis.MutationObserver
 const originalAudioContext = globalThis.AudioContext
 const nativeSpeechRoot = {}
 let nativeSpeechActive = false
+let nativeSpeechMarkersPresent = true
 let nativeSpeechMutation = null
 let nativeSpeechObserved = null
 let nativeSpeechDisconnects = 0
@@ -1462,7 +1468,9 @@ let stopWatchingNativeSpeech = null
 globalThis.document = {
   body: nativeSpeechRoot,
   documentElement: nativeSpeechRoot,
-  querySelector: () => nativeSpeechActive ? {} : null,
+  querySelector: selector => selector === '[data-read-aloud]'
+    ? (nativeSpeechMarkersPresent ? {} : null)
+    : (nativeSpeechActive ? {} : null),
 }
 globalThis.MutationObserver = class {
   constructor(callback) { nativeSpeechMutation = callback }
@@ -1498,6 +1506,7 @@ globalThis.AudioContext = class {
 try {
   stopWatchingNativeSpeech = personaNativeSpeechWatch()
   assert.equal(personaNativeSpeechGetSnapshot(), false)
+  assert.equal(personaNativeSpeechSupportGetSnapshot(), true, 'an idle built-in control is still detectable')
   assert.deepEqual(nativeSpeechObserved, {
     subtree: true,
     childList: true,
@@ -1517,6 +1526,13 @@ try {
   nativeSpeechMutation()
   assert.equal(personaNativeSpeechGetSnapshot(), false)
   assert.deepEqual(personaSpeechGetSnapshot(), { key: null, phase: 'idle' })
+  nativeSpeechMarkersPresent = false
+  nativeSpeechMutation()
+  assert.equal(personaNativeSpeechSupportGetSnapshot(), false, 'a renamed or absent marker is reported as undetectable')
+  assert.equal(personaNativeSpeechActive(), false, 'a missing marker never blocks or mutes persona speech')
+  nativeSpeechMarkersPresent = true
+  nativeSpeechMutation()
+  assert.equal(personaNativeSpeechSupportGetSnapshot(), true)
 
   const decoding = personaSpeechPlay('preview:decoding', 'AAAA')
   assert.deepEqual(personaSpeechGetSnapshot(), { key: 'preview:decoding', phase: 'loading' })

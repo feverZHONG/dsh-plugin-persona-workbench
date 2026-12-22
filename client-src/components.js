@@ -277,6 +277,7 @@
       const [notice, setNotice] = useState(null)
       const speech = usePersonaSpeechState()
       const nativeActive = usePersonaNativeSpeechState()
+      const nativeDetected = usePersonaNativeSpeechSupported()
       const catalog = usePersonaVoiceCatalog()
       const key = `persona-voice-preview:${voice}`
       const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
@@ -314,7 +315,10 @@
           if (!personaSpeechRequestCurrent(request.sequence)) return
           const started = await personaSpeechPlay(key, payload.audio)
           if (!started) return
-          if (payload.fallback === true) setNotice(t('workbench.voicePreviewFallback'))
+          const notes = []
+          if (payload.fallback === true) notes.push(t('workbench.voicePreviewFallback'))
+          if (!personaNativeSpeechDetected()) notes.push(t('workbench.nativeReadAloudUnverified'))
+          if (notes.length > 0) setNotice(notes.join(' '))
         } catch (error) {
           if (error && error.name === 'AbortError') return
           if (!personaSpeechRequestCurrent(request.sequence)) return
@@ -351,8 +355,10 @@
       const { sessionId, messageId, usePersonaWorkbench, t } = props
       const [busy, setBusy] = useState(false)
       const [error, setError] = useState(null)
+      const [notice, setNotice] = useState(null)
       const speech = usePersonaSpeechState()
       const nativeActive = usePersonaNativeSpeechState()
+      const nativeDetected = usePersonaNativeSpeechSupported()
       const catalog = usePersonaVoiceCatalog()
       const savedVoice = usePersonaWorkbench(state => {
         const id = state.selections[sessionId]
@@ -385,6 +391,9 @@
         if (nativeActive) return
         setError(current => current !== null && current.code === 'read-aloud-busy' ? null : current)
       }, [nativeActive])
+      useEffect(() => {
+        if (nativeActive || nativeDetected) setNotice(null)
+      }, [nativeActive, nativeDetected])
 
       if (catalog.status === 'loading' || typeof savedVoice !== 'string' || savedVoice.length === 0) return null
 
@@ -415,17 +424,20 @@
         const request = personaSpeechStartRequest()
         setBusy(true)
         setError(null)
+        setNotice(null)
         try {
           const payload = await requestPersonaSpeech('/tts/read', {
             sessionId,
             messageId,
           }, request.signal)
           if (!personaSpeechRequestCurrent(request.sequence)) return
-          await personaSpeechPlay(key, payload.audio)
+          const started = await personaSpeechPlay(key, payload.audio)
+          if (started && !personaNativeSpeechDetected()) setNotice(t('workbench.nativeReadAloudUnverified'))
         } catch (error) {
           if (error && error.name === 'AbortError') return
           if (!personaSpeechRequestCurrent(request.sequence)) return
           setError(error && typeof error.code === 'string' ? error : errorWithCode('tts-failed'))
+          setNotice(null)
         } finally {
           personaSpeechFinishRequest(request.sequence)
           setBusy(false)
@@ -497,6 +509,20 @@
               fontSize: '11px',
             },
           }, describeError(error, t))
+          : null,
+        notice !== null
+          ? h('span', {
+            role: 'status',
+            title: notice,
+            style: {
+              maxWidth: '160px',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              color: 'var(--dsw-alias-state-warn-primary)',
+              fontSize: '11px',
+            },
+          }, notice)
           : null)
     }
 

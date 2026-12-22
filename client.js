@@ -2402,6 +2402,10 @@ function edgeVoiceInfo(voice) {
       listeners: new Set(),
       observer: null,
     }
+    const personaNativeSpeechSupportStore = {
+      detected: false,
+      listeners: new Set(),
+    }
 
     function personaSpeechSubscribe(listener) {
       personaSpeechStore.listeners.add(listener)
@@ -2450,6 +2454,31 @@ function edgeVoiceInfo(voice) {
       }
     }
 
+    function personaNativeSpeechDetected(root) {
+      const scope = root === undefined ? (typeof document === 'undefined' ? null : document) : root
+      if (scope === null || scope === undefined || typeof scope.querySelector !== 'function') return false
+      try {
+        return scope.querySelector('[data-read-aloud]') !== null
+      } catch {
+        return false
+      }
+    }
+
+    function personaNativeSpeechSupportSubscribe(listener) {
+      personaNativeSpeechSupportStore.listeners.add(listener)
+      return () => { personaNativeSpeechSupportStore.listeners.delete(listener) }
+    }
+
+    function personaNativeSpeechSupportGetSnapshot() {
+      return personaNativeSpeechSupportStore.detected
+    }
+
+    function personaNativeSpeechSupportPublish(detected) {
+      if (personaNativeSpeechSupportStore.detected === detected) return
+      personaNativeSpeechSupportStore.detected = detected
+      for (const listener of [...personaNativeSpeechSupportStore.listeners]) listener()
+    }
+
     function personaNativeSpeechPublish(active) {
       if (personaNativeSpeechStore.active === active) return
       personaNativeSpeechStore.active = active
@@ -2465,6 +2494,7 @@ function edgeVoiceInfo(voice) {
     function personaNativeSpeechRefresh() {
       const active = personaNativeSpeechActive()
       personaNativeSpeechPublish(active)
+      personaNativeSpeechSupportPublish(active || personaNativeSpeechDetected())
       if (!active) return
       if (personaSpeechStore.snapshot.phase !== 'idle' || personaSpeechStore.source !== null
         || personaSpeechRequest.controller !== null) {
@@ -2495,6 +2525,7 @@ function edgeVoiceInfo(voice) {
         observer.disconnect()
         personaNativeSpeechStore.observer = null
         personaNativeSpeechPublish(false)
+        personaNativeSpeechSupportPublish(false)
       }
     }
 
@@ -2615,6 +2646,10 @@ function edgeVoiceInfo(voice) {
 
     function usePersonaNativeSpeechState() {
       return useSyncExternalStore(personaNativeSpeechSubscribe, personaNativeSpeechGetSnapshot)
+    }
+
+    function usePersonaNativeSpeechSupported() {
+      return useSyncExternalStore(personaNativeSpeechSupportSubscribe, personaNativeSpeechSupportGetSnapshot)
     }
 
     const personaVoiceCatalogStore = {
@@ -3131,6 +3166,7 @@ function edgeVoiceInfo(voice) {
       'workbench.readAloudLoading': '正在生成语音…',
       'workbench.readAloudStop': '停止朗读',
       'workbench.nativeReadAloudBusy': 'DSH 正在使用内置朗读。请先停止内置朗读，再用角色音色播放或试听。',
+      'workbench.nativeReadAloudUnverified': '未检测到 DSH 内置朗读控件；角色朗读仍可播放，但可能无法自动让位。',
       'workbench.voiceName.stella': 'stella（海星）',
       'workbench.voiceName.tide': 'tide（暗潮）',
       'workbench.voiceLocale.zh-CN': '普通话',
@@ -3678,6 +3714,7 @@ function edgeVoiceInfo(voice) {
       'workbench.readAloudLoading': 'Generating audio…',
       'workbench.readAloudStop': 'Stop reading',
       'workbench.nativeReadAloudBusy': 'DSH is using built-in read aloud. Stop it before playing or previewing a persona voice.',
+      'workbench.nativeReadAloudUnverified': 'DSH built-in read-aloud controls were not detected. Persona audio still plays, but may not yield automatically.',
       'workbench.voiceName.stella': 'Stella',
       'workbench.voiceName.tide': 'Tide',
       'workbench.voiceLocale.zh-CN': 'Mandarin',
@@ -6281,6 +6318,7 @@ function edgeVoiceInfo(voice) {
       const [notice, setNotice] = useState(null)
       const speech = usePersonaSpeechState()
       const nativeActive = usePersonaNativeSpeechState()
+      const nativeDetected = usePersonaNativeSpeechSupported()
       const catalog = usePersonaVoiceCatalog()
       const key = `persona-voice-preview:${voice}`
       const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
@@ -6318,7 +6356,10 @@ function edgeVoiceInfo(voice) {
           if (!personaSpeechRequestCurrent(request.sequence)) return
           const started = await personaSpeechPlay(key, payload.audio)
           if (!started) return
-          if (payload.fallback === true) setNotice(t('workbench.voicePreviewFallback'))
+          const notes = []
+          if (payload.fallback === true) notes.push(t('workbench.voicePreviewFallback'))
+          if (!personaNativeSpeechDetected()) notes.push(t('workbench.nativeReadAloudUnverified'))
+          if (notes.length > 0) setNotice(notes.join(' '))
         } catch (error) {
           if (error && error.name === 'AbortError') return
           if (!personaSpeechRequestCurrent(request.sequence)) return
@@ -6355,8 +6396,10 @@ function edgeVoiceInfo(voice) {
       const { sessionId, messageId, usePersonaWorkbench, t } = props
       const [busy, setBusy] = useState(false)
       const [error, setError] = useState(null)
+      const [notice, setNotice] = useState(null)
       const speech = usePersonaSpeechState()
       const nativeActive = usePersonaNativeSpeechState()
+      const nativeDetected = usePersonaNativeSpeechSupported()
       const catalog = usePersonaVoiceCatalog()
       const savedVoice = usePersonaWorkbench(state => {
         const id = state.selections[sessionId]
@@ -6389,6 +6432,9 @@ function edgeVoiceInfo(voice) {
         if (nativeActive) return
         setError(current => current !== null && current.code === 'read-aloud-busy' ? null : current)
       }, [nativeActive])
+      useEffect(() => {
+        if (nativeActive || nativeDetected) setNotice(null)
+      }, [nativeActive, nativeDetected])
 
       if (catalog.status === 'loading' || typeof savedVoice !== 'string' || savedVoice.length === 0) return null
 
@@ -6419,17 +6465,20 @@ function edgeVoiceInfo(voice) {
         const request = personaSpeechStartRequest()
         setBusy(true)
         setError(null)
+        setNotice(null)
         try {
           const payload = await requestPersonaSpeech('/tts/read', {
             sessionId,
             messageId,
           }, request.signal)
           if (!personaSpeechRequestCurrent(request.sequence)) return
-          await personaSpeechPlay(key, payload.audio)
+          const started = await personaSpeechPlay(key, payload.audio)
+          if (started && !personaNativeSpeechDetected()) setNotice(t('workbench.nativeReadAloudUnverified'))
         } catch (error) {
           if (error && error.name === 'AbortError') return
           if (!personaSpeechRequestCurrent(request.sequence)) return
           setError(error && typeof error.code === 'string' ? error : errorWithCode('tts-failed'))
+          setNotice(null)
         } finally {
           personaSpeechFinishRequest(request.sequence)
           setBusy(false)
@@ -6501,6 +6550,20 @@ function edgeVoiceInfo(voice) {
               fontSize: '11px',
             },
           }, describeError(error, t))
+          : null,
+        notice !== null
+          ? h('span', {
+            role: 'status',
+            title: notice,
+            style: {
+              maxWidth: '160px',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              color: 'var(--dsw-alias-state-warn-primary)',
+              fontSize: '11px',
+            },
+          }, notice)
           : null)
     }
 
@@ -10382,6 +10445,8 @@ function edgeVoiceInfo(voice) {
         crc32,
         requestPersonaSpeech,
         personaNativeSpeechActive,
+        personaNativeSpeechDetected,
+        personaNativeSpeechSupportGetSnapshot,
         personaNativeSpeechGetSnapshot,
         personaNativeSpeechWatch,
         personaSpeechGetSnapshot,

@@ -151,6 +151,8 @@
         crc32,
         requestPersonaSpeech,
         personaNativeSpeechActive,
+        personaNativeSpeechDetected,
+        personaNativeSpeechSupportGetSnapshot,
         personaNativeSpeechGetSnapshot,
         personaNativeSpeechWatch,
         personaSpeechGetSnapshot,
