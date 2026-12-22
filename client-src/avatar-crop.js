@@ -271,6 +271,7 @@
         const size = Math.max(1, Math.round(candidate))
         if (!sizes.includes(size)) sizes.push(size)
       }
+      let pngFallback = false
       for (const size of sizes) {
         const canvas = document.createElement('canvas')
         canvas.width = size
@@ -281,12 +282,31 @@
         context.imageSmoothingEnabled = true
         context.imageSmoothingQuality = 'high'
         context.drawImage(source.bitmap, crop.x, crop.y, crop.size, crop.size, 0, 0, size, size)
-        for (const quality of AVATAR_WEBP_QUALITIES) {
-          const blob = await canvasToBlob(canvas, 'image/webp', quality)
-          if (blob.type !== 'image/webp') throw errorWithCode('avatar-encode-failed')
+        let fallbackBlob = null
+        if (!pngFallback) {
+          for (const quality of AVATAR_WEBP_QUALITIES) {
+            const blob = await canvasToBlob(canvas, 'image/webp', quality)
+            if (blob.type === 'image/webp') {
+              if (blob.size > AVATAR_STORED_MAX_BYTES) continue
+              const dataUrl = await blobToDataUrl(blob)
+              if (!dataUrl.startsWith(AVATAR_DATA_PREFIX) || dataUrl.length > AVATAR_DATA_MAX) continue
+              return dataUrl
+            }
+            // Browsers without a WebP encoder silently return another type
+            // (normally PNG). Keep that result and use PNG from here on.
+            pngFallback = true
+            fallbackBlob = blob
+            break
+          }
+        }
+        if (pngFallback) {
+          const blob = fallbackBlob !== null && fallbackBlob.type === 'image/png'
+            ? fallbackBlob
+            : await canvasToBlob(canvas, 'image/png')
+          if (blob.type !== 'image/png') continue
           if (blob.size > AVATAR_STORED_MAX_BYTES) continue
           const dataUrl = await blobToDataUrl(blob)
-          if (!dataUrl.startsWith(AVATAR_DATA_PREFIX) || dataUrl.length > AVATAR_DATA_MAX) continue
+          if (!dataUrl.startsWith(AVATAR_PNG_DATA_PREFIX) || dataUrl.length > AVATAR_DATA_MAX) continue
           return dataUrl
         }
       }

@@ -1,6 +1,7 @@
 // Shared Host/Client runtime contract. The Host imports this module; the Client
 // build inlines it into client.js after stripping the export keywords.
 export const AVATAR_DATA_PREFIX = 'data:image/webp;base64,'
+export const AVATAR_PNG_DATA_PREFIX = 'data:image/png;base64,'
 export const AVATAR_INPUT_MAX_BYTES = 20 * 1024 * 1024
 export const AVATAR_STORED_MAX_BYTES = 1024 * 1024
 export const AVATAR_OUTPUT_MAX_SIZE = 512
@@ -10,7 +11,7 @@ export const AVATAR_MAX_PIXELS = 40_000_000
 export const CHARACTER_CARD_METADATA_MAX_BYTES = 8 * 1024 * 1024
 export const AVATAR_ZOOM_MAX = 4
 export const AVATAR_WEBP_QUALITIES = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]
-export const AVATAR_DATA_MAX = 4 * Math.ceil(AVATAR_STORED_MAX_BYTES / 3) + AVATAR_DATA_PREFIX.length
+export const AVATAR_DATA_MAX = 4 * Math.ceil(AVATAR_STORED_MAX_BYTES / 3) + Math.max(AVATAR_DATA_PREFIX.length, AVATAR_PNG_DATA_PREFIX.length)
 export const LIMITS = {
   name: 80,
   origin: 160,

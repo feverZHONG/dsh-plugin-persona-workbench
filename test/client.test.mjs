@@ -4,6 +4,8 @@ import { deflateSync } from 'node:zlib'
 import {
   AVATAR_DATA_MAX,
   AVATAR_MAX_DIMENSION,
+  AVATAR_DATA_PREFIX,
+  AVATAR_PNG_DATA_PREFIX,
   CHARACTER_CARD_METADATA_MAX_BYTES,
 } from '../shared/contract.js'
 import { EDGE_VOICES, canonicalVoiceRef, parseVoiceRef } from '../shared/voices.js'
@@ -90,6 +92,7 @@ const {
   clampAvatarView,
   avatarCropRect,
   avatarPreviewLayout,
+  encodeAvatarWebp,
   avatarDragView,
   avatarZoomView,
   readAvatarDimensions,
@@ -2101,6 +2104,56 @@ function auditionResponse(raw) {
     store.dispose()
   } finally {
     globalThis.fetch = previousFetch
+  }
+}
+
+// Avatar encoding prefers WebP but keeps a transparent PNG fallback when the
+// browser's canvas cannot encode WebP and returns another type instead.
+{
+  const previousDocument = globalThis.document
+  const previousFileReader = globalThis.FileReader
+  const source = { width: 32, height: 32, bitmap: {} }
+  const view = { zoom: 1, centerX: 0.5, centerY: 0.5 }
+  const makeDocument = (webpType) => ({
+    createElement(tag) {
+      assert.equal(tag, 'canvas')
+      return {
+        width: 0,
+        height: 0,
+        getContext() { return { clearRect() {}, drawImage() {}, imageSmoothingEnabled: true, imageSmoothingQuality: 'high' } },
+        toBlob(callback, type) {
+          if (type === 'image/webp') {
+            if (webpType === null) callback(new Blob([Buffer.from('not-supported')], { type: 'image/png' }))
+            else callback(new Blob([Buffer.from('fake-webp')], { type: webpType }))
+            return
+          }
+          if (type === 'image/png') callback(new Blob([Buffer.from('fake-png')], { type: 'image/png' }))
+          else callback(null)
+        },
+      }
+    },
+  })
+  class MockFileReader {
+    readAsDataURL(blob) {
+      blob.arrayBuffer().then((buffer) => {
+        this.result = `data:${blob.type};base64,${Buffer.from(buffer).toString('base64')}`
+        if (typeof this.onload === 'function') this.onload()
+      })
+    }
+  }
+  try {
+    globalThis.FileReader = MockFileReader
+    globalThis.document = makeDocument('image/webp')
+    const webp = await encodeAvatarWebp(source, view)
+    assert.ok(webp.startsWith(AVATAR_DATA_PREFIX))
+    globalThis.document = makeDocument(null)
+    const png = await encodeAvatarWebp(source, view)
+    assert.ok(png.startsWith(AVATAR_PNG_DATA_PREFIX), 'a canvas that returns PNG instead of WebP yields a PNG avatar')
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document
+    else globalThis.document = previousDocument
+    if (previousFileReader === undefined) delete globalThis.FileReader
+    else globalThis.FileReader = previousFileReader
   }
 }
 

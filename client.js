@@ -14,6 +14,7 @@ window.__ModuleLoader__.load({
 // Shared Host/Client runtime contract. The Host imports this module; the Client
 // build inlines it into client.js after stripping the export keywords.
 const AVATAR_DATA_PREFIX = 'data:image/webp;base64,'
+const AVATAR_PNG_DATA_PREFIX = 'data:image/png;base64,'
 const AVATAR_INPUT_MAX_BYTES = 20 * 1024 * 1024
 const AVATAR_STORED_MAX_BYTES = 1024 * 1024
 const AVATAR_OUTPUT_MAX_SIZE = 512
@@ -23,7 +24,7 @@ const AVATAR_MAX_PIXELS = 40_000_000
 const CHARACTER_CARD_METADATA_MAX_BYTES = 8 * 1024 * 1024
 const AVATAR_ZOOM_MAX = 4
 const AVATAR_WEBP_QUALITIES = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]
-const AVATAR_DATA_MAX = 4 * Math.ceil(AVATAR_STORED_MAX_BYTES / 3) + AVATAR_DATA_PREFIX.length
+const AVATAR_DATA_MAX = 4 * Math.ceil(AVATAR_STORED_MAX_BYTES / 3) + Math.max(AVATAR_DATA_PREFIX.length, AVATAR_PNG_DATA_PREFIX.length)
 const LIMITS = {
   name: 80,
   origin: 160,
@@ -5315,6 +5316,7 @@ function edgeVoiceInfo(voice) {
         const size = Math.max(1, Math.round(candidate))
         if (!sizes.includes(size)) sizes.push(size)
       }
+      let pngFallback = false
       for (const size of sizes) {
         const canvas = document.createElement('canvas')
         canvas.width = size
@@ -5325,12 +5327,31 @@ function edgeVoiceInfo(voice) {
         context.imageSmoothingEnabled = true
         context.imageSmoothingQuality = 'high'
         context.drawImage(source.bitmap, crop.x, crop.y, crop.size, crop.size, 0, 0, size, size)
-        for (const quality of AVATAR_WEBP_QUALITIES) {
-          const blob = await canvasToBlob(canvas, 'image/webp', quality)
-          if (blob.type !== 'image/webp') throw errorWithCode('avatar-encode-failed')
+        let fallbackBlob = null
+        if (!pngFallback) {
+          for (const quality of AVATAR_WEBP_QUALITIES) {
+            const blob = await canvasToBlob(canvas, 'image/webp', quality)
+            if (blob.type === 'image/webp') {
+              if (blob.size > AVATAR_STORED_MAX_BYTES) continue
+              const dataUrl = await blobToDataUrl(blob)
+              if (!dataUrl.startsWith(AVATAR_DATA_PREFIX) || dataUrl.length > AVATAR_DATA_MAX) continue
+              return dataUrl
+            }
+            // Browsers without a WebP encoder silently return another type
+            // (normally PNG). Keep that result and use PNG from here on.
+            pngFallback = true
+            fallbackBlob = blob
+            break
+          }
+        }
+        if (pngFallback) {
+          const blob = fallbackBlob !== null && fallbackBlob.type === 'image/png'
+            ? fallbackBlob
+            : await canvasToBlob(canvas, 'image/png')
+          if (blob.type !== 'image/png') continue
           if (blob.size > AVATAR_STORED_MAX_BYTES) continue
           const dataUrl = await blobToDataUrl(blob)
-          if (!dataUrl.startsWith(AVATAR_DATA_PREFIX) || dataUrl.length > AVATAR_DATA_MAX) continue
+          if (!dataUrl.startsWith(AVATAR_PNG_DATA_PREFIX) || dataUrl.length > AVATAR_DATA_MAX) continue
           return dataUrl
         }
       }
@@ -10469,6 +10490,7 @@ function edgeVoiceInfo(voice) {
         clampAvatarView,
         avatarCropRect,
         avatarPreviewLayout,
+        encodeAvatarWebp,
         avatarDragView,
         avatarZoomView,
         readAvatarDimensions,

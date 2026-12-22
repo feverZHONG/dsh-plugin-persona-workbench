@@ -175,6 +175,7 @@
         clampAvatarView,
         avatarCropRect,
         avatarPreviewLayout,
+        encodeAvatarWebp,
         avatarDragView,
         avatarZoomView,
         readAvatarDimensions,
