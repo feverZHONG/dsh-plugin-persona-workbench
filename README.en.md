@@ -6,7 +6,7 @@ A persona workbench code plugin for the DeepSeek Harness (DSH) WebUI: maintain p
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.8.3 (2026-12-24) description update**: Added the Bilibili demo video ID `BV1aQU7z3EPs` to the DSH plugin description, package description, GitHub About, and README. This release changes no runtime code, configuration, storage, or UI behavior.
+> **v2.9.0 (2026-12-25) read-only cross-plugin persona bridge**: adds the versioned Host service `personaWorkbench` for sibling plugins such as persona-call to list saved persona summaries and fetch the current revision with `personaContextText()` already rendered as the guarded context block. Unsaved drafts remain hidden, no write API is exposed, and storage and existing UI behavior are unchanged.
 >
 > Backup format v12 · Character card extension v4 · Keep the 10 most recent snapshots
 

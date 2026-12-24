@@ -35,6 +35,7 @@ import { createAiProgressWriter } from './lib/ai-stream.js'
 import { openPersonaStore } from './lib/store.js'
 import { previewSpeech, ttsCatalog } from './lib/tts.js'
 import { readPersonaMessage } from './lib/read-aloud.js'
+import { PERSONA_BRIDGE_SERVICE, createPersonaBridge } from './lib/persona-bridge.js'
 
 /** Cordis plugin name. */
 export const name = 'persona-workbench'
@@ -48,6 +49,9 @@ export const inject = ['webServer', 'systemPrompt', 'storageDomain']
  */
 export async function apply(ctx) {
   const store = await openPersonaStore(ctx)
+  // Read-only bridge for sibling plugins such as persona-call. It exposes only
+  // saved personas and the same bounded context renderer used for sessions.
+  ctx.provide(PERSONA_BRIDGE_SERVICE, createPersonaBridge(store))
 
   // Dynamic runtime context is materialized as a user-role snapshot and is
   // re-injected after compaction removes the retained snapshot, because the

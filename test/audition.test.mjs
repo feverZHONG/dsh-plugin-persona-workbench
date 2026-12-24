@@ -264,6 +264,7 @@ async function routeRuntime() {
   }
   ctx.systemPrompt = { context() { return () => {} } }
   ctx.webServer = { register(route) { routes.set(route.path, route); return () => {} } }
+  ctx.provide = () => () => {}
   await apply(ctx)
   return routes.get('/persona-workbench/audition/stream')
 }

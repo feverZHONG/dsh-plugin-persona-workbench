@@ -41,6 +41,7 @@ async function createRuntime(storageValue, options = {}) {
   const contexts = []
   let stored = storageValue
   const ctx = {
+    __provided: new Map(),
     effect(fn) {
       const disposer = fn()
       return disposer
@@ -83,6 +84,11 @@ async function createRuntime(storageValue, options = {}) {
       routes.set(route.path, route)
       return () => {}
     },
+  }
+  ctx.provide = (name, value) => {
+    assert.ok(!ctx.__provided.has(name), `duplicate service ${name}`)
+    ctx.__provided.set(name, value)
+    return () => {}
   }
   await apply(ctx)
   const stateView = () => {

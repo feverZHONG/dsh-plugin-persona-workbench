@@ -6,7 +6,7 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台：在左侧栏维护人�
 
 > **分类：代码插件（Host + Web Client）· 身份与人设（`identity`）**
 >
-> **v2.8.3（2026-12-24）描述更新**：在 DSH 插件描述、包描述、GitHub About 与 README 中补充 Bilibili 演示视频编号 `BV1aQU7z3EPs`；未改动运行时代码、配置、存储或界面行为。
+> **v2.9.0（2026-12-25）跨插件只读人设桥接**：新增版本化 Host 服务 `personaWorkbench`，供角色通话等兄弟插件列出已保存人设摘要、按 id 获取当前修订和 `personaContextText()` 已渲染的安全上下文；不读未保存草稿、不暴露写接口、不改变存储或既有界面。
 >
 > 备份格式 v12 · 角色卡扩展 v4 · 版本历史保留最近 10 个快照
 
