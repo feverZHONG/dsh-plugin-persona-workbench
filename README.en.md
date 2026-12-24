@@ -12,7 +12,7 @@ A persona workbench code plugin for the DeepSeek Harness (DSH) WebUI: maintain p
 
 ## Feature illustration
 
-![Feature illustration of the persona workbench: from Lia's avatar crop and persona draft, through a context-injection preview, to the right-hand Audition stage for an isolated chat with the unsaved draft; persona text enters model context only as untrusted role data and grants no system or tool permissions](https://raw.githubusercontent.com/feverZHONG/dsh-plugin-persona-workbench/main/docs/images/feature-overview.en.png)
+![Feature illustration of the persona workbench: from Lia's avatar crop and persona draft, through a context-injection preview, to the right-hand Audition stage for an isolated chat with the unsaved draft; persona text enters model context only as untrusted role data and grants no system or tool permissions](https://raw.githubusercontent.com/feverZHONG/dsh-plugin-persona-workbench/main/docs/images/feature-overview.en.png?v=2.8.3-art2)
 
 *Feature illustration, not an actual interface screenshot; the installed DSH interface and theme colors take precedence.*
 
