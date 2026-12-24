@@ -2,11 +2,11 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-A persona workbench code plugin for the DeepSeek Harness (DSH) WebUI. Maintain personas in the sidebar and switch between them above the chat input. Each session applies one persona at a time, and the persona stays active after context compaction.
+A persona workbench code plugin for the DeepSeek Harness (DSH) WebUI. Maintain personas in the sidebar and switch between them above the chat input. Each session applies one persona at a time, and the persona stays active after context compaction. Demo video: BV1aQU7z3EPs.
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.8.2 (2026-12-24) DSH 0.3.0-rc.5 compatibility maintenance**: DSH 0.3.0-rc.5 is now the supported baseline. `engines.dsh` was updated, and the Host, Client, model, and read-aloud interfaces used by the plugin were rechecked. The rc.5 built-in read-aloud control still exposes the `data-read-aloud` states `idle`, `loading`, and `playing`; persona speech yielding and its fallback notice continue to apply, but this is still not a DSH public API. This release changes no runtime behavior, storage, backup or character-card format, or UI behavior.
+> **v2.8.3 (2026-12-24) plugin description update**: Added the Bilibili demo video ID `BV1aQU7z3EPs` to the DSH plugin description, package description, GitHub About, and README. This release changes no runtime code, configuration, storage, or UI behavior.
 >
 > Backup format v12 · Character card extension v4 · Keep the 10 most recent snapshots
 

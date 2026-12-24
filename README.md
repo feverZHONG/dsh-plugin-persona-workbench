@@ -2,11 +2,11 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-DeepSeek Harness（DSH）WebUI 的角色人设工作台代码插件：在左侧栏维护人设，在会话输入框上方快速切换；每个会话同一时间只应用一个人设，上下文压缩后仍然生效。
+DeepSeek Harness（DSH）WebUI 的角色人设工作台代码插件：在左侧栏维护人设，在会话输入框上方快速切换；每个会话同一时间只应用一个人设，上下文压缩后仍然生效。演示视频：BV1aQU7z3EPs。
 
 > **分类：代码插件（Host + Web Client）· 身份与人设（`identity`）**
 >
-> **v2.8.2（2026-12-24）DSH 0.3.0-rc.5 兼容性维护**：以 DSH 0.3.0-rc.5 为支持基线，更新 `engines.dsh`，并重新核对插件使用的 Host、Client、模型与朗读接口。rc.5 内置朗读控件仍通过 `data-read-aloud` 的 `idle`／`loading`／`playing` 状态呈现；角色朗读的让位与降级提示继续适用，但这仍不是 DSH 公共 API。本次没有运行时功能变更，存储、备份、角色卡与界面行为不变。
+> **v2.8.3（2026-12-24）插件描述更新**：在 DSH 插件描述、包描述、GitHub About 与 README 中补充 Bilibili 演示视频编号 `BV1aQU7z3EPs`；未改动运行时代码、配置、存储或界面行为。
 >
 > 备份格式 v12 · 角色卡扩展 v4 · 版本历史保留最近 10 个快照
 

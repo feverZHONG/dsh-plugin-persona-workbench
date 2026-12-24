@@ -1,9 +1,9 @@
 {
   "name": "@feverZHONG/dsh-plugin-persona-workbench",
-  "version": "2.8.2",
+  "version": "2.8.3",
   "private": true,
   "type": "module",
-  "description": "DSH code plugin: a role persona workbench with a right-hand disposable rehearsal dialogue, avatar cropping and WebP encoding, grouped editing and context injection, AI import and assist, character cards, DSH and optional Microsoft Edge TTS read-aloud, and local revision history.",
+  "description": "DSH code plugin: a role persona workbench with a right-hand disposable rehearsal dialogue, avatar cropping and WebP encoding, grouped editing and context injection, AI import and assist, character cards, DSH and optional Microsoft Edge TTS read-aloud, and local revision history. Demo video: BV1aQU7z3EPs.",
   "keywords": [
     "dsh",
     "dsh-plugin",
