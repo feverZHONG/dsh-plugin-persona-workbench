@@ -8,136 +8,127 @@
     {
       "id": "hero",
       "box": [
-        80,
-        38,
-        1220,
-        278
+        86,
+        42,
+        1300,
+        281
       ]
     },
     {
       "id": "feature-illustration-pill",
       "box": [
-        1291,
-        69,
-        1506,
-        107
+        1239.45,
+        71,
+        1515,
+        119
       ]
     },
     {
       "id": "persona-card",
       "box": [
-        118,
-        310,
-        514,
-        742
+        100,
+        316,
+        430,
+        759
       ]
     },
     {
       "id": "persona-format",
       "box": [
-        383,
-        323,
-        501,
-        353
+        270.94,
+        357,
+        424,
+        387
       ]
     },
     {
-      "id": "model-context",
+      "id": "context-card",
       "box": [
-        618,
-        316,
-        1486,
-        748
-      ]
-    },
-    {
-      "id": "compaction-badge",
-      "box": [
-        1239,
-        349,
-        1468,
-        381
+        520,
+        319,
+        940,
+        758
       ]
     },
     {
       "id": "context-chip-1",
       "box": [
-        646,
-        455,
-        789,
-        488
+        532,
+        434,
+        709.12,
+        478
       ]
     },
     {
       "id": "context-chip-2",
       "box": [
-        821,
-        455,
-        985,
-        488
+        725.12,
+        434,
+        927.66,
+        478
       ]
     },
     {
       "id": "context-chip-3",
       "box": [
-        646,
-        514,
-        803,
-        547
+        532,
+        493,
+        724.93,
+        537
       ]
     },
     {
       "id": "context-chip-4",
       "box": [
-        835,
-        514,
-        987,
-        547
+        740.93,
+        493,
+        929.07,
+        537
       ]
     },
     {
       "id": "context-chip-5",
       "box": [
-        646,
-        573,
-        894,
-        606
+        532,
+        552,
+        836.33,
+        596
       ]
     },
     {
       "id": "compaction-note",
       "box": [
-        646,
-        675,
-        1090,
-        715
+        533,
+        678,
+        891.7,
+        725
       ]
     },
     {
-      "id": "bubble-caption",
+      "id": "audition-card",
       "box": [
-        1190,
-        636,
-        1462,
-        696
+        1035,
+        320,
+        1500,
+        758
       ]
     },
     {
       "id": "security-strip",
       "box": [
-        116,
-        814,
-        929,
-        854
+        83,
+        815,
+        1003.76,
+        859
       ]
     },
     {
       "id": "author-credit",
       "box": [
-        1218,
-        816,
-        1502,
-        852
+        1200.42,
+        815,
+        1517,
+        859
       ]
     }
   ],
@@ -146,250 +137,250 @@
       "text": "dsh-plugin-persona-workbench",
       "region": "hero",
       "box": [
-        92.0,
-        57.5,
-        422.5,
-        80.5
+        96,
+        58,
+        504.51,
+        83
       ]
     },
     {
       "text": "Persona Workbench",
       "region": "hero",
       "box": [
-        88.0,
-        119.5,
-        844.0,
-        179.5
+        93,
+        113,
+        954.98,
+        179
       ]
     },
     {
-      "text": "Grouped editing  ·  Avatar crop → WebP  ·  Context injection",
+      "text": "Grouped editing · Avatar crop → WebP · Context preview · Rehearsal beside the draft",
       "region": "hero",
       "box": [
-        92.0,
-        214.0,
-        860.5,
-        242.5
+        96,
+        211,
+        1246.05,
+        241
       ]
     },
     {
       "text": "Feature illustration",
       "region": "feature-illustration-pill",
       "box": [
-        1330.0,
-        80.5,
-        1492.0,
-        95.0
+        1292.45,
+        86,
+        1495,
+        104
       ]
     },
     {
       "text": "Sample persona",
       "region": "persona-card",
       "box": [
-        162.0,
-        330.0,
-        314.5,
-        351.0
+        126,
+        325,
+        319.88,
+        350
       ]
     },
     {
       "text": "WebP · 512px",
       "region": "persona-format",
       "box": [
-        390.5,
-        332.0,
-        493.5,
-        349.0
+        282.94,
+        361.5,
+        411.48,
+        382.5
       ]
     },
     {
       "text": "Lia",
       "region": "persona-card",
       "box": [
-        287.5,
-        620.0,
-        344.5,
-        652.5
+        233.47,
+        622,
+        294.53,
+        656
       ]
     },
     {
       "text": "Gentle keeper of stories",
       "region": "persona-card",
       "box": [
-        200.5,
-        674.0,
-        432.0,
-        696.0
+        124.13,
+        674,
+        403.87,
+        700
       ]
     },
     {
       "text": "Zoom",
       "region": "persona-card",
       "box": [
-        120.0,
-        718.5,
-        169.5,
-        732.0
+        115,
+        722,
+        175.97,
+        738
       ]
     },
     {
       "text": "2.0×",
       "region": "persona-card",
       "box": [
-        369.0,
-        718.5,
-        407.5,
-        732.0
+        364.05,
+        722,
+        410.74,
+        738
       ]
     },
     {
-      "text": "Model context",
-      "region": "model-context",
+      "text": "Context injection",
+      "region": "context-card",
       "box": [
-        636.0,
-        341.5,
-        873.5,
-        368.5
+        531,
+        336,
+        827.13,
+        373
       ]
     },
     {
-      "text": "Persists after compaction",
-      "region": "compaction-badge",
+      "text": "Preview injected context",
+      "region": "context-card",
       "box": [
-        1248.5,
-        358.5,
-        1458.0,
-        377.5
-      ]
-    },
-    {
-      "text": "Enabled context groups",
-      "region": "model-context",
-      "box": [
-        657.0,
-        411.0,
-        906.0,
-        434.5
+        532,
+        393,
+        819.67,
+        419
       ]
     },
     {
       "text": "Personality",
       "region": "context-chip-1",
       "box": [
-        678.0,
-        464.5,
-        775.0,
-        484.0
+        575,
+        443,
+        696.66,
+        469
       ]
     },
     {
       "text": "Relationships",
       "region": "context-chip-2",
       "box": [
-        853.0,
-        464.5,
-        971.0,
-        484.0
+        768.12,
+        443,
+        915.09,
+        469
       ]
     },
     {
       "text": "Speech style",
       "region": "context-chip-3",
       "box": [
-        678.0,
-        523.5,
-        788.0,
-        543.0
+        575,
+        502.5,
+        711.92,
+        527.5
       ]
     },
     {
       "text": "Background",
       "region": "context-chip-4",
       "box": [
-        867.0,
-        523.5,
-        973.0,
-        543.0
+        783.93,
+        502.5,
+        915.3,
+        527.5
       ]
     },
     {
       "text": "Abilities & weaknesses",
       "region": "context-chip-5",
       "box": [
-        678.0,
-        582.5,
-        879.0,
-        597.5
+        573,
+        564,
+        823.77,
+        584
       ]
     },
     {
       "text": "Disabled groups stay out of context",
-      "region": "model-context",
+      "region": "context-card",
       "box": [
-        637.0,
-        631.0,
-        1011.5,
-        654.5
+        531,
+        622,
+        918.45,
+        646
       ]
     },
     {
       "text": "Still active after compaction",
       "region": "compaction-note",
       "box": [
-        700.0,
-        687.0,
-        992.0,
-        710.5
+        569,
+        689.5,
+        869.69,
+        713.5
       ]
     },
     {
-      "text": "Injected into the",
-      "region": "bubble-caption",
+      "text": "Right-hand Audition",
+      "region": "audition-card",
       "box": [
-        1240.5,
-        642.0,
-        1407.0,
-        665.0
+        1099,
+        337,
+        1414.42,
+        370
       ]
     },
     {
-      "text": "system prompt",
-      "region": "bubble-caption",
+      "text": "Try the unsaved draft beside the editor",
+      "region": "audition-card",
       "box": [
-        1247.0,
-        673.0,
-        1401.0,
-        694.0
+        1042,
+        393,
+        1483.69,
+        419
+      ]
+    },
+    {
+      "text": "Stop or restart · No real-session writes",
+      "region": "audition-card",
+      "box": [
+        1042,
+        708,
+        1423.34,
+        730
       ]
     },
     {
       "text": "Untrusted role data boundary",
       "region": "security-strip",
       "box": [
-        171.0,
-        827.0,
-        456.0,
-        848.0
+        146,
+        825,
+        470.16,
+        849
       ]
     },
     {
-      "text": "Personas grant no system or tool permissions",
+      "text": " · Personas grant no system or tool permissions",
       "region": "security-strip",
       "box": [
-        484.52,
-        827.0,
-        909.52,
-        848.0
+        475.96,
+        825,
+        982.41,
+        849
       ]
     },
     {
       "text": "By Liya · @feverZHONG",
       "region": "author-credit",
       "box": [
-        1250.0,
-        826.0,
-        1486.0,
-        848.0
+        1239.42,
+        825,
+        1495.27,
+        849
       ]
     }
   ]
