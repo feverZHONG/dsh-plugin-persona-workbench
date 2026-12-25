@@ -1,16 +1,17 @@
 # 角色人设工作台 · 总开发地图
 
-> 地图版本：11 · 修订日期：2026-12-25 · 核对基线：v2.10.0
+> 地图版本：12 · 修订日期：2026-12-25 · 核对基线：v2.10.1
 >
 > 这是探索底图，不是承诺排期。已交付事实、外部观察、推断和赌注分开写；未获用户另行批准并写成版本计划的候选，不进入开发。地图只记仍然影响判断的证据与门槛，交付细节交给源码、专题文档和 Git 历史。
 
 ## 当前坐标
 
+- **v2.10.1 已交付（描述与清理补丁）：** 收敛中英 README、包与插件描述，移除 `lib/ai-stream.js`、`lib/persona-bridge.js` 与 `scripts/build-client.mjs` 中未被仓库使用的导出；不改运行行为、存储格式、只读桥接字段或界面。
 - **v2.10.0 已交付（待真实通话界面目检）：** 配合 `dsh-plugin-persona-call` v0.12.0 的“专注舞台”，`getPersonaSnapshot()` 新增可选 `avatar`（已保存角色的 data URL），只供显示；`listPersonas()` 不携带头像，避免列表变大。桥接版本仍为 1，新增字段向后兼容；不新增写接口、不读草稿、不改存储或工作台界面。消费方自行校验图片格式与上限，头像不进模型上下文、请求、记录或摘要。
 - **v2.9.0 已交付并经用户确认：** 为兄弟插件提供只读 Host 服务 `personaWorkbench`（版本 1），仅列已保存人设摘要并按 id 返回当前修订与 `personaContextText()` 渲染上下文；不读草稿、不暴露写接口、不改存储与 UI。消费方为 `dsh-plugin-persona-call` v0.11.0；用户于 2026-12-25 确认 v2.9.0 跨插件联动可用。该确认不等于对所有边界与兼容场景的逐项实测。
 
 - **产品论点（待验证）：** 角色人设工作台在 DSH 里整理、维护、携带角色人设，让它在会话中持续生效，并能在编辑器右侧直接试当前草稿。v2.8.0 已补齐“可编辑、可携带、可注入、可看见／听见、可就近试聊”；作者是否因此更常修订、改得更好、愿意回来，仍未有行为数据。
-- **当前基线：** v2.10.0（2026-12-25）。只读服务 `personaWorkbench`（v1）继续供角色通话等兄弟插件读取已保存人设摘要、当前修订、安全上下文与可选的显示用头像；不读未保存草稿、不暴露写接口、不改存储或工作台界面。头像上限与展示回退由通话端负责，真实界面仍待目检。右侧试演台已交付并经用户确认真实 DSH 界面可用（n=1 可用性验收，不是效果证明）；其余已交付能力只在下方基线与外部复用表保留结论和证据，不抄规格。
+- **当前基线：** v2.10.1（2026-12-25）。只读服务 `personaWorkbench`（v1）继续供角色通话等兄弟插件读取已保存人设摘要、当前修订、安全上下文与可选的显示用头像；不读未保存草稿、不暴露写接口、不改存储或工作台界面。头像上限与展示回退由通话端负责，真实界面仍待目检。右侧试演台已交付并经用户确认真实 DSH 界面可用（n=1 可用性验收，不是效果证明）；v2.10.1 仅收敛描述并移除未使用的内部导出，交付行为不变；其余已交付能力只在下方基线与外部复用表保留结论和证据，不抄规格。
 - **证据边界：** Host、Client 与试演自动测试通过只证明代码路径与限制；没有用户访谈、静默遥测、留存、付费或角色效果对照。GitHub 互动数量不能证明实际使用或无人使用。
 - **加固与遗留工程债：** v2.8.1 修复了写响应回传整库头像、Edge 正文进入命令行、试演推理预算过小、无公开朗读状态时缺少降级提示、WebP 不可用无 PNG 回退、角色卡候选块不校验 CRC、文档扩展版本矛盾、目录不可用清除模型选择等问题。仍保留低优先工程债：可删列表用下标 key、自增高文本框每键强制重测、多实例重复注入样式、缺解压能力只报笼统错误、导出文件名未防 Windows 保留名/可能切代理对、AI 结果与 NDJSON 行缓冲无独立上限。C6（Host 不限制模型必须在目录中）符合 DSH 允许未列模型的宽松语义；C8（流式已开始后 HTTP 仍为 200）是错误通过终止事件表达的协议语义，不是已批准功能。
 - **现在最大的问题：**
@@ -142,7 +143,7 @@ v2.8.0 已交付并经用户确认真实界面可用，B 已从方向候选移�
 
 以下外部页面与 GitHub 仓库均于 **2026-12-21** 访问。GitHub 许可、提交／版本和公开说明以当日核对为准；论文仅用于一般机制，本次读摘要或页首，未复现实验，不能当作本插件或 DSH 所配模型的疗效证明。
 
-- **本仓事实：** [README](../README.md)（v2.10.0）、[Host 注册](../index.js)、[只读桥接](../lib/persona-bridge.js)、[试演实现](../lib/audition.js)、[右侧舞台](../client-src/audition.js)、[试演测试](../test/audition.test.mjs)、[上下文边界与软约束](../lib/context-text.js)、[字段契约](../shared/contract.js)、[角色卡实现](../client-src/character-card.js)、[声音实现](../lib/tts.js)、[自动测试](../test/host.test.mjs)。2026-12-24 针对 DSH 0.3.0-rc.5 复核相关发布包与安装源码，构建检查、交付校验及 Host／Client／试演自动测试通过；v2.8.2 未逐项在真实界面复验。v2.8.3 仅补充视频编号与描述元数据，未改运行时代码。v2.9.0 新增版本化只读 `personaWorkbench` 服务与跨插件测试；用户于 2026-12-25 确认 v2.9.0 跨插件联动可用，但未据此逐项覆盖所有边界；用户此前已确认真实 DSH 界面可以使用，v2.8.1 后的修复没有逐项在真实界面复验；没有真实使用效果数据，语音试听、升级／压缩／fork 与安全渗透测试仍未完成。
+- **本仓事实：** [README](../README.md)（v2.10.1）、[Host 注册](../index.js)、[只读桥接](../lib/persona-bridge.js)、[试演实现](../lib/audition.js)、[右侧舞台](../client-src/audition.js)、[试演测试](../test/audition.test.mjs)、[上下文边界与软约束](../lib/context-text.js)、[字段契约](../shared/contract.js)、[角色卡实现](../client-src/character-card.js)、[声音实现](../lib/tts.js)、[自动测试](../test/host.test.mjs)。2026-12-24 针对 DSH 0.3.0-rc.5 复核相关发布包与安装源码，构建检查、交付校验及 Host／Client／试演自动测试通过；v2.8.2 未逐项在真实界面复验。v2.8.3 仅补充视频编号与描述元数据，未改运行时代码。v2.9.0 新增版本化只读 `personaWorkbench` 服务与跨插件测试；用户于 2026-12-25 确认 v2.9.0 跨插件联动可用，但未据此逐项覆盖所有边界；用户此前已确认真实 DSH 界面可以使用，v2.8.1 后的修复没有逐项在真实界面复验；没有真实使用效果数据，语音试听、升级／压缩／fork 与安全渗透测试仍未完成。v2.10.0 为快照追加可选显示头像，真实通话界面待目检；v2.10.1 仅收敛 README、描述与未使用的内部导出，未改运行行为。
 - **DSH 安装事实：** 运行时 `Runtime.getVersion` 为 0.3.0-rc.5；对照 npm 发布的 rc.4／rc.5 检查插件所用 Host 与 Web Client 包，并核对 rc.5 安装源码中的内置朗读状态约定：`data-read-aloud` 仍输出 `idle`／`loading`／`playing`，且没有公共播放状态接口。核对安装的 `@deepseek-ai/dsh-system-prompt`、`dsh-compaction`／`dsh-compaction-basic`、`dsh-llm`、`dsh-text-to-speech`、`dsh-text-to-speech-deepseek`、`dsh-subagent*`、`dsh-storage-domain`、`dsh-host-webserver` 等包的 README／相关源码及只读接口。`ctx.systemPrompt.context()` 的用户角色快照、每个新步骤装配时求值、压缩后重投、DSH 本体无通用跨插件人设 service（v2.9.0 由本插件自建版本化只读 `personaWorkbench`）、TTS 当前为实验性／单提供商、DeepSeek TTS 为云端，均有安装包文档或源码依据；动态失效、真实 token／缓存、fork 继承旧快照后的复杂情形仍是待实测边界。
 - **同工作区另一仓库的本地观察：** 学习搭子 v1.4.0 的 `client-src/roles.js` 同源请求 `persona-workbench/state`，再把这些数据白名单投影成有限的角色展示字段；这是 2026-12-21 对本地两仓的核对，不是工作台承诺的公共 API。该仓库未公开，不能作为可公开访问的来源链接，也不据此声称有外部客户。
 - **相邻实现与轮子：** [SillyTavern](https://github.com/SillyTavern/SillyTavern)（核对提交 `591f1eb`，AGPL-3.0）、[DSH-SoulMojito](https://github.com/LingyeSoul/DSH-SoulMojito)（v0.8.1，提交 `9173fbe`，GPL-3.0）、[Soul Desk](https://github.com/ousiqwq/dsh-soul-desk)（0.5.5，`844f615`，MIT）、[Persona Memory](https://github.com/ifenc/dsh-persona-memory)（0.9.5，`5d0e320`，MIT）、[dsh-plugin-soul](https://github.com/CC19990113/dsh-plugin-soul)（v0.5.0，`488395a`，MIT）、[YUAN/dsh-plugin-persona](https://github.com/YUAN-OVO66/dsh-plugin-persona)（0.1.0，`7d70d93`，无识别许可）、[DSH-Mem0](https://github.com/light-cheng/DSH-Mem0)（v0.6.5，`7fd1846`，MIT 加衍生声明）。还核对了 [Mem0](https://github.com/mem0ai/mem0)（Apache-2.0）、[Letta Code](https://github.com/letta-ai/letta-code)（Apache-2.0）、[Graphiti](https://github.com/getzep/graphiti)（Apache-2.0）、[Kokoro](https://github.com/hexgrad/kokoro) 与 [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) 的公开资源；只用于判断是否重造／直接依赖，未安装、运行或做独立质量排名。旧兼容声明、许可和模型权重授权须分别看，MIT 代码不授权声线或权重。
@@ -168,3 +169,4 @@ v2.8.0 已交付并经用户确认真实界面可用，B 已从方向候选移�
 | 2026-12-24 | v2.8.3（地图 v9，展示资源修复） | 远端效果图加载超时：将两张定稿 PNG 改为自适应调色板优化（约 707 KB → 200 KB），保留 1600×900 画面、作者元数据与英文文字框报告；README 图片地址加静态资源查询串刷新缓存 | 只改展示资源的传输体积与缓存地址，不改画面、文字、运行行为或版本。 |
 | 2026-12-25 | v2.9.0（地图 v10） | 交付版本化只读 Host 服务 `personaWorkbench`（v1），供 `dsh-plugin-persona-call` v0.11.0 列出已保存人设摘要并读取当前修订与已渲染的安全上下文；不读草稿、不写、不改存储与界面。用户确认 v2.9.0 跨插件联动可用 | D 从条件候选成为已交付的首版只读投影；只保留已保存人设读取与版本化契约，不扩成平台或权限沙箱。真实确认不等于所有边界、升级、fork 与安全场景逐项验证。 |
 | 2026-12-25 | v2.10.0（地图 v11） | 角色通话 v0.12.0 需要让已选角色出现在通话舞台；工作台仅向按 id 快照追加已保存头像字段 | 只读桥接增加显示用可选 `avatar`，列表不扩；不改写边界或头像管理，真实角色通话 UI 仍待目检。 |
+| 2026-12-25 | v2.10.1（地图 v12） | 按用户要求清理冗余文件线索与描述：盘点文件引用后保留全部仍被引用的测试、构建、许可、地图和展示资源；收敛中英 README、包／locale/About 描述，移除未被仓库使用的内部导出 | 只是描述与代码表面减法，无功能、配置、存储、格式、跨插件桥接或界面变化；不以删除必要文件数量作为成果。 |

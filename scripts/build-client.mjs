@@ -38,7 +38,7 @@ const SECTIONS = [
  * The browser artifact is one generated file. Keep the factory scope shared by
  * concatenating ordered source sections; do not edit client.js directly.
  */
-export function renderClient() {
+function renderClient() {
   const sections = SECTIONS.map(name => {
     if (name === '@contract') {
       return fs.readFileSync(CONTRACT, 'utf8')
@@ -62,7 +62,7 @@ export function renderClient() {
   ].join('\n\n')
 }
 
-export function buildClient(options = {}) {
+function buildClient(options = {}) {
   const content = renderClient()
   if (options.check === true) {
     const current = fs.existsSync(OUTPUT) ? fs.readFileSync(OUTPUT, 'utf8').replace(/\r\n/g, '\n') : ''
