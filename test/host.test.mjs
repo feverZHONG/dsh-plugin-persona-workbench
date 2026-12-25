@@ -107,6 +107,7 @@ async function createRuntime(storageValue, options = {}) {
   return {
     routes,
     contexts,
+    ctx,
     get stored() { return stored },
   }
 }
@@ -2484,6 +2485,32 @@ assert.equal(result.body.code, 'persona-not-found')
   raw = await request(deltaRuntime.routes.get(PREVIEW), 'POST', { name: 'Delta Two', userAddress: 'you', prompt: 'Whisper.' }, { raw: true })
   assert.equal(typeof raw.body.text, 'string')
   assert.equal(raw.body.personas, undefined, 'preview is not a state sync response')
+}
+
+// The versioned read-only bridge is for callers such as persona-call. Its list
+// stays summary-sized; only the per-persona snapshot carries the saved avatar.
+{
+  const bridgeRuntime = await createRuntime()
+  const avatar = 'data:image/png;base64,AAAA'
+  let saved = await request(bridgeRuntime.routes.get(SAVE), 'POST', {
+    name: 'Bridge Persona', userAddress: 'you', identity: 'calm companion', prompt: 'Be calm.', avatar,
+  }, { raw: true })
+  assert.equal(saved.status, 200)
+  const id = saved.body.savedPersonaId
+  const service = bridgeRuntime.ctx.__provided.get('personaWorkbench')
+  assert.equal(service.version, 1)
+  const listed = service.listPersonas()
+  assert.equal(listed.version, 1)
+  assert.equal(listed.personas.length, 1)
+  assert.equal(listed.personas[0].id, id)
+  assert.equal(Object.hasOwn(listed.personas[0], 'avatar'), false)
+  assert.equal(Object.hasOwn(listed.personas[0], 'contextText'), false)
+  const snapshot = service.getPersonaSnapshot(id)
+  assert.equal(snapshot.id, id)
+  assert.equal(snapshot.avatar, avatar)
+  assert.equal(typeof snapshot.contextText, 'string')
+  assert.ok(snapshot.contextText.length > 0)
+  assert.equal(service.getPersonaSnapshot('missing'), null)
 }
 
 console.log('host tests passed')

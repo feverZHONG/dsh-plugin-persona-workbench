@@ -6,7 +6,7 @@ A persona workbench code plugin for the DeepSeek Harness (DSH) WebUI: maintain p
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.9.0 (2026-12-25) read-only cross-plugin persona bridge**: adds the versioned Host service `personaWorkbench` for sibling plugins such as persona-call to list saved persona summaries and fetch the current revision with `personaContextText()` already rendered as the guarded context block. Unsaved drafts remain hidden, no write API is exposed, and storage and existing UI behavior are unchanged.
+> **v2.10.0 (2026-12-25) optional display avatar in the bridge**: the versioned Host service `personaWorkbench` (version 1) still lets sibling plugins such as persona-call list saved persona summaries and fetch the current revision with `personaContextText()` already rendered as the guarded context block. `getPersonaSnapshot()` may now also return the saved persona's `avatar` data URL for display in a call; `listPersonas()` still excludes avatars. Unsaved drafts remain hidden, no write API is exposed, and storage and existing UI behavior are unchanged.
 >
 > Backup format v12 · Character card extension v4 · Keep the 10 most recent snapshots
 
