@@ -26,7 +26,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 - **Avatars, voices, and read-aloud**: Crop an avatar and show it in sessions; read final assistant replies with a DSH voice or optional `edge-tts`.
 - **AI import and assist**: Draft from source material or rewrite chosen fields; review results item by item, with no automatic save.
 - **Cards, backups, history**: Import, export, and back up V2 JSON/PNG cards and older data; compare 10 local versions. Optional **Origin** separates duplicate names.
-- **Read-only persona bridge**: `personaWorkbench` (v1) gives sibling plugins saved summaries, rendered context, and a display avatar; no drafts or writes.
+- **Read-only persona bridge**: The version 1 `personaWorkbench` Host service gives sibling plugins saved summaries, rendered context, and a display avatar; no drafts or writes.
 
 ## Quick start
 
