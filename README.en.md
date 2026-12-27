@@ -6,7 +6,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.12.2 (2026-12-27) engineering-debt and robustness hardening**: caps AI visible output at 512,000 characters and one NDJSON line at 4 MiB; uses stable UI keys for dialogue and relationship rows; coalesces self-growing textarea measurements per frame; injects styles once when the plugin activates; reports a dedicated error when compressed PNG metadata cannot be decompressed; and keeps Windows reserved device names and surrogate pairs safe in exported card filenames. No storage or format changes.
+> **v2.13.0 (2026-12-27) fixed blind comparison**: the Audition stage adds **Compare drafts**. Freeze the current draft as the baseline, edit the current draft, then rehearse both snapshots with the same prompt. Replies are labelled only **Draft 1 / Draft 2** in random order; the new/old mapping is revealed only after you judge **Draft 1 is better / About the same / Draft 2 is better**, and the result joins an in-memory tally. Each round makes two ordinary model calls; nothing is stored, graded, or auto-selected, and output never enters personas, drafts, backups, or logs.
 >
 > Backup format v13 · Character card extension v4 · Keep the 10 most recent snapshots
 
@@ -22,7 +22,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 - **Grouped editing**: Core and advanced sections cover appearance, identity, personality, abilities, preferences, background, relationships, dialogue, emotion, voice, guard rules, tags, and favorites.
 - **Session binding**: Each session applies one persona at a time, and edits take effect on the next step. Includes `revision` conflict checks, cross-tab sync, and draft protection.
 - **Context preview**: Toggle 13 groups; injection resumes after compaction. Preview injected content, character count, and token estimates for the current draft without saving or applying.
-- **Right-hand Audition stage**: Rehearse an unsaved draft in isolation without saving first or opening a real chat. Supports streaming Markdown replies, reasoning collapsed by default, stop, and restart.
+- **Right-hand Audition stage**: Rehearse an unsaved draft in isolation without saving or opening a chat. Supports streaming Markdown, collapsed reasoning, stop/restart, and **Compare drafts**.
 - **Avatars, voices, and read-aloud**: Crop an avatar and show it in sessions; read final assistant replies with a DSH voice or optional `edge-tts`.
 - **AI import and assist**: Draft from source material or rewrite chosen fields, with reasoning (collapsed by default) and the raw model output shown during generation and on the result page; review results item by item, with no automatic save.
 - **Cards, backups, history**: Import, export, and back up V2 JSON/PNG cards and older data; compare 10 local versions. Optional **Origin** separates duplicate names.
@@ -55,6 +55,13 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 - **Presentation**: Assistant replies render as Markdown (headings, lists, quotes, tables, inline code, and code blocks); user input stays plain text.
 - **Reasoning display**: Each message's model reasoning is folded, **collapsed by default**, with a character-count summary and an accuracy note when expanded. **Restart** clears it. No empty block appears when a model sends no reasoning.
 - **Reasoning boundary**: Reasoning is display-only and is not included in the next model request. Remote images in model output are not loaded automatically; links attempt to open in a new window only when clicked.
+- **Blind fixed comparison**: In **Compare drafts**, capture the current draft as the baseline, edit the current draft, then send one prompt to both pinned snapshots.
+- **Calls per round**: Each round makes two ordinary calls with the same model; only fields actually sent to rehearsal define the snapshots.
+- **Before judging**: Replies are labelled only **Draft 1** / **Draft 2** in a random order each round; baseline/current and names stay hidden until both finish normally.
+- **Judge and reveal**: Choose **Draft 1 is better** / **About the same** / **Draft 2 is better**; only then are baseline and current revealed and the in-memory tally updated.
+- **Round controls**: **Compare another round** keeps baseline and prompt; **Update baseline to current draft** resets the tally. No automatic grading, ranking, or statistical claim.
+- **Comparison boundaries**: Each draft's enabled persona fields and the same prompt go to the same provider, so costs or retention may double; no tools, files, network, or real session history.
+- **Memory only**: Baseline, snapshots, rounds, and tally stay in page memory and vanish on close/refresh; a stop or failed side reveals nothing and adds no tally.
 
 ## AI import and assist display
 
@@ -75,6 +82,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 | One-click AI import | Accepts up to 20,000 characters of material per call. Appended files may total 64 MiB, but final material must still fit within 20,000 characters. Keeps character facts only, preferring dedicated fields. Complete visible model output is capped at 512,000 characters; exceeding it fails the run without applying anything. |
 | AI assist | Sends every AI-editable draft field, including unselected and blank ones but excluding avatar, voice, origin, and favorite/block switches, plus up to 500 characters of extra instructions. Only checked fields are written. Failure, stop, or close applies no partial result. |
 | Reasoning and raw output | Audition, AI import, and AI assist display reasoning text and raw model output. They live only in page memory and never enter personas, drafts, backups, logs, or later model requests. Display is capped at about 65,536 characters each; raw HTML is not rendered, Markdown images are not loaded automatically, and links open only on click. No reasoning block appears when the model sends none. |
+| Compare drafts | Two ordinary calls per round; both enabled draft contexts and the same prompt go to the same provider, so costs may double. Baseline, snapshots, judgments, and the in-memory tally are never stored in the domain, backups, drafts, or logs. Random order hides the labels; it is not statistical blinding. |
 | Read-aloud | A click reads the displayed assistant reply after Markdown, code blocks, images, and link targets are removed. Previews are capped at 500 characters, read bodies at 2,000; DSH raw PCM at 32 MiB, Edge mono MP3 at 8 MiB. Canceling, leaving, or starting DSH built-in reading terminates the active request or Edge child process. |
 | Kept-as-is original | Unmapped fields and third-party extensions are stored as inert JSON, capped at **2 MiB** and 32 nesting levels per persona; they are never injected, executed, or rendered, and asset URIs are never fetched. If the cap is exceeded, the preview lists what will not be kept and leaves the mapped-field import to you. Backups include this content and grow accordingly. |
 | Prompt injection | Cleaned persona text sits inside an untrusted-data boundary with a content fingerprint, but injection cannot be eliminated and this is **not a permission sandbox**. DSH still controls tool allowlists, sandboxing, approvals, and secrets; the plugin never disables tools or changes permissions. |

@@ -26,7 +26,7 @@ const hooks = {
   useEffect() {},
   useMemo() {},
   useRef(value) { return { current: value } },
-  useState() {},
+  useState(initial) { return [typeof initial === 'function' ? initial() : initial, () => {}] },
   useReducer(reducer, initialArg, init) { return [init ? init(initialArg) : initialArg, () => {}] },
 }
 const module = loaded.factory(() => ({
@@ -127,6 +127,15 @@ const {
   auditionReducer,
   emptyAuditionState,
   readAuditionResponse,
+  compareReducer,
+  emptyCompareState,
+  assignCompareSlots,
+  compareDraftKey,
+  compareDraftsDiffer,
+  compareOutcome,
+  compareReveal,
+  addCompareTally,
+  compareMessagePayload,
   AuditionPanel,
   normalizeAiModelRef,
   readAiModelPreference,
@@ -2693,6 +2702,117 @@ function auditionResponse(raw) {
     readAuditionResponse(auditionResponse(unterminated)),
     error => error.code === 'ai-stream-too-large',
   )
+}
+
+// v2.13.0 fixed blind comparison: slot mapping, judge/reveal, tally, and state isolation.
+{
+  const straight = assignCompareSlots(false)
+  const flipped = assignCompareSlots(true)
+  assert.deepEqual(straight, { 1: 'baseline', 2: 'current' })
+  assert.deepEqual(flipped, { 1: 'current', 2: 'baseline' })
+  assert.deepEqual(compareReveal(straight), { baselineSlot: 1, currentSlot: 2 })
+  assert.deepEqual(compareReveal(flipped), { baselineSlot: 2, currentSlot: 1 })
+  assert.equal(compareOutcome(straight, 'slot1'), 'baseline')
+  assert.equal(compareOutcome(straight, 'slot2'), 'current')
+  assert.equal(compareOutcome(flipped, 'slot1'), 'current')
+  assert.equal(compareOutcome(flipped, 'slot2'), 'baseline')
+  assert.equal(compareOutcome(flipped, 'same'), 'same')
+  assert.equal(compareOutcome(flipped, 'slot3'), null)
+  let tally = emptyCompareState().tally
+  tally = addCompareTally(tally, 'baseline')
+  tally = addCompareTally(tally, 'current')
+  tally = addCompareTally(tally, 'same')
+  assert.deepEqual(tally, { rounds: 3, baselineWins: 1, currentWins: 1, same: 1 })
+}
+
+{
+  const baseDraft = { ...template.draft, name: 'Base', prompt: 'Base prompt.', voice: 'dsh:stella' }
+  const editedDraft = { ...baseDraft, prompt: 'Edited prompt.' }
+  assert.equal(compareDraftsDiffer(baseDraft, { ...baseDraft, avatar: 'data:image/png;base64,AAAA', voice: 'dsh:nova', tagsText: 'x' }), false)
+  assert.equal(compareDraftsDiffer(baseDraft, editedDraft), true)
+  const payload = compareMessagePayload(baseDraft, 'Same question', null)
+  assert.deepEqual(payload.messages, [{ role: 'user', text: 'Same question' }])
+  assert.equal(payload.aiModel, undefined)
+  const editedPayload = compareMessagePayload(editedDraft, 'Same question', { provider: 'p', model: 'm' })
+  assert.equal(editedPayload.messages[0].text, 'Same question')
+  assert.deepEqual(editedPayload.aiModel, { provider: 'p', model: 'm' })
+  editedDraft.prompt = 'Changed after payload build.'
+  assert.equal(editedPayload.draft.prompt, 'Edited prompt.', 'request payload keeps its pinned snapshot')
+  assert.notEqual(compareDraftKey(baseDraft), compareDraftKey(editedPayload.draft))
+}
+
+{
+  const baseDraft = { ...template.draft, name: 'Base', prompt: 'Base prompt.' }
+  const currentDraft = { ...baseDraft, prompt: 'Current prompt.' }
+  const baselineSnapshot = auditionDraftPayload(baseDraft)
+  const startState = (slots, id = 1) => {
+    let s = emptyCompareState()
+    s = compareReducer(s, { type: 'prompt', value: 'Same question' })
+    s = compareReducer(s, { type: 'baselineCapture', snapshot: baselineSnapshot, name: 'Base' })
+    return compareReducer(s, {
+      type: 'start', id, prompt: 'Same question', slots,
+      snapshots: { 1: slots[1] === 'baseline' ? baselineSnapshot : auditionDraftPayload(currentDraft), 2: slots[2] === 'baseline' ? baselineSnapshot : auditionDraftPayload(currentDraft) },
+      names: { baseline: 'Base', current: 'Current' }, requestedModel: null, startedAt: 1,
+    })
+  }
+  let state = startState(assignCompareSlots(true))
+  assert.equal(state.phase, 'running')
+  assert.equal(state.round.outcome, null)
+  state = compareReducer(state, { type: 'reasoning', slot: 1, text: 'thinking' })
+  state = compareReducer(state, { type: 'delta', slot: 1, text: 'Reply 1' })
+  state = compareReducer(state, { type: 'progress', slot: 1, progress: { stage: 'generating', reasoningChars: 8, outputChars: 7 } })
+  assert.equal(state.round.results[1].reasoning, 'thinking')
+  assert.equal(state.round.results[1].text, 'Reply 1')
+  state = compareReducer(state, {
+    type: 'complete', slot: 1,
+    result: { text: 'Reply 1', model: { provider: 'p', model: 'm' }, truncated: false, reasoning: 'thinking', reasoningTruncated: false },
+  })
+  assert.equal(state.phase, 'running', 'one finished side is not enough to judge')
+  assert.equal(state.tally.rounds, 0)
+  state = compareReducer(state, {
+    type: 'complete', slot: 2,
+    result: { text: 'Reply 2', model: { provider: 'p', model: 'm' }, truncated: false, reasoning: '', reasoningTruncated: false },
+  })
+  assert.equal(state.phase, 'judging')
+  assert.equal(state.round.verdict, null)
+  assert.equal(state.tally.rounds, 0, 'no tally is written before the author judges')
+  state = compareReducer(state, { type: 'verdict', choice: 'slot1' })
+  assert.equal(state.phase, 'revealed')
+  assert.equal(state.round.outcome, 'current')
+  assert.equal(state.round.verdict, 'slot1')
+  assert.deepEqual(state.tally, { rounds: 1, baselineWins: 0, currentWins: 1, same: 0 })
+  state = compareReducer(state, { type: 'thinking', slot: 1, open: true })
+  assert.equal(state.thinkingOpen['1:1'], true)
+  state = compareReducer(state, { type: 'resetRound' })
+  assert.equal(state.phase, 'idle')
+  assert.equal(state.round, null)
+  assert.equal(state.baselineName, 'Base')
+  assert.equal(state.prompt, 'Same question')
+  assert.equal(state.tally.rounds, 1, 'another round keeps the in-memory tally')
+  assert.deepEqual(state.thinkingOpen, {})
+  state = compareReducer(state, { type: 'baselineCapture', snapshot: auditionDraftPayload(currentDraft), name: 'Current' })
+  assert.equal(state.baselineName, 'Current')
+  assert.deepEqual(state.tally, { rounds: 0, baselineWins: 0, currentWins: 0, same: 0 })
+
+  let mismatch = startState(assignCompareSlots(false), 2)
+  mismatch = compareReducer(mismatch, { type: 'complete', slot: 1, result: { text: 'A', model: { provider: 'p', model: 'm' }, truncated: false } })
+  mismatch = compareReducer(mismatch, { type: 'complete', slot: 2, result: { text: 'B', model: { provider: 'q', model: 'm' }, truncated: false } })
+  assert.equal(mismatch.phase, 'failed')
+  assert.equal(mismatch.error, 'audition-compare-model-mismatch')
+  assert.equal(mismatch.tally.rounds, 0)
+  assert.equal(compareReducer(mismatch, { type: 'verdict', choice: 'slot1' }).tally.rounds, 0)
+
+  let failed = startState(assignCompareSlots(false), 3)
+  failed = compareReducer(failed, { type: 'fail', slot: 1, code: 'audition-failed' })
+  assert.equal(failed.phase, 'failed')
+  assert.equal(failed.error, 'audition-failed')
+  assert.equal(failed.round.results[1].status, 'failed')
+  assert.equal(failed.tally.rounds, 0)
+  failed = compareReducer(failed, { type: 'resetRound', notice: 'workbench.auditionStopped' })
+  assert.equal(failed.phase, 'idle')
+  assert.equal(failed.notice, 'workbench.auditionStopped')
+  assert.equal(failed.tally.rounds, 0)
+  assert.equal(failed.prompt, 'Same question')
 }
 
 console.log('client tests passed')

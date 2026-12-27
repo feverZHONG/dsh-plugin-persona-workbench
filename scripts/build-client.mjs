@@ -33,6 +33,7 @@ const SECTIONS = [
   'styles.js',
   'components.js',
   'editor-fields.js',
+  'compare.js',
   'page.js',
   'apply.js',
 ]

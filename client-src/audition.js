@@ -351,6 +351,11 @@
         if (controller !== null) controller.abort()
       }, [])
 
+      const [mode, setMode] = useState('single')
+      const compareView = useCompareController({
+        draft, t, aiModelCatalog, aiModelStatus, aiModelChoice, onChooseAiModel, runAudition,
+      })
+
       const currentDraft = auditionDraftPayload(draft)
       const activeDraft = state.pending !== null ? state.pending.draft : (state.session === null ? null : state.session.draft)
       const activeName = state.pending !== null
@@ -461,6 +466,21 @@
           h('span', { className: 'pw-auditionBadge' }, t('workbench.auditionBadge'))),
         h('div', { className: 'pw-callout pw-auditionBoundary', role: 'note' },
           h('p', null, t('workbench.auditionBoundary'))),
+        h('div', { className: 'pw-modeTabs', role: 'group', 'aria-label': t('workbench.auditionModeLabel') },
+          h('button', {
+            type: 'button',
+            className: `pw-modeTab${mode === 'single' ? ' pw-modeTabActive' : ''}`,
+            'aria-pressed': mode === 'single',
+            onClick: () => { setMode('single') },
+          }, t('workbench.auditionModeSingle')),
+          h('button', {
+            type: 'button',
+            className: `pw-modeTab${mode === 'compare' ? ' pw-modeTabActive' : ''}`,
+            'aria-pressed': mode === 'compare',
+            onClick: () => { setMode('compare') },
+          }, t('workbench.auditionModeCompare'))),
+        mode === 'single'
+          ? h(React.Fragment, null,
         h('div', { className: 'pw-auditionMeta' },
           activeName.length > 0
             ? h('span', { className: 'pw-auditionPersona' }, t('workbench.auditionPersona', { name: activeName }))
@@ -598,4 +618,5 @@
                   disabled: !canType || atLimit || state.input.trim().length === 0 || inputTooLong,
                 }, t('workbench.auditionSend'))))),
         h('p', { className: 'pw-hint pw-auditionPrivacy' }, t('workbench.auditionPrivacy')))
+          : compareView)
     }
