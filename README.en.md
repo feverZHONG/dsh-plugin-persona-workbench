@@ -6,7 +6,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.10.1 (2026-12-25) description and cleanup patch**: tightens both READMEs plus the package and plugin descriptions, and removes unused internal exports. Features, storage, the read-only bridge, and the UI are unchanged.
+> **v2.10.2 (2026-12-27) DSH 0.4 compatibility maintenance**: adopts DSH 0.4.0-rc.1 as the supported baseline, updates `engines.dsh`, and rechecks the Host, Client, model, and read-aloud interfaces used by the plugin. The built-in reading controls still expose `data-read-aloud` as `idle` / `loading` / `playing`; persona read-aloud's yielding and fallback notice still apply, but this remains a non-public DSH API. This release changes no runtime features, storage, backups, character cards, or UI behavior.
 >
 > Backup format v12 · Character card extension v4 · Keep the 10 most recent snapshots
 
@@ -87,13 +87,13 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 | Item | Details |
 |:-----|:--------|
 | Package identifier | `@feverZHONG/dsh-plugin-persona-workbench` (same ID for Loader and the client module) |
-| Runtime version / `engines.dsh` | DSH 0.3.0-rc.5 / `^0.3.0-rc.5` |
+| Runtime version / `engines.dsh` | DSH 0.4.0-rc.1 / `^0.4.0-rc.1` |
 | Host / Client | Host is ESM; Client is one browser module generated from `client-src/`, with React provided by DSH |
 | npm / Host dependencies | None; Edge voices optionally use local `edge-tts` (checked against 7.3.1 in this round), not bundled |
 | AI / speech services | DSH `llm` and `textToSpeech` with configured providers; the optional Edge adapter calls `edge-tts` through DSH `subprocess`; persona read-aloud also needs a persistent session message service |
 
 - **Built-in reading yield**: While DSH built-in reading loads or plays (including Settings voice previews), persona reading and audition yield. If it starts mid-speech, the active request is canceled without auto-resume.
-- This coordination relies on the `data-read-aloud` UI state of DSH 0.3.0-rc.5 built-in controls, not a public API; recheck after upgrades. Without the marker, yielding may fail and an unverified notice appears.
+- This coordination relies on the `data-read-aloud` UI state of DSH 0.4.0-rc.1 built-in controls, not a public API; recheck after upgrades. Without the marker, yielding may fail and an unverified notice appears.
 - Scope is built-in speech controls on the same page only, not other windows, external audio, or other plugins.
 
 ## Maintainer entry (optional)

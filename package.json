@@ -1,6 +1,6 @@
 {
   "name": "@feverZHONG/dsh-plugin-persona-workbench",
-  "version": "2.10.1",
+  "version": "2.10.2",
   "private": true,
   "type": "module",
   "description": "DSH persona workbench: edit and switch personas per session, preview injected context, rehearse an unsaved draft, and use AI import, character cards, voices, and backups. Demo: BV1aQU7z3EPs.",
@@ -36,7 +36,7 @@
     "LICENSE-DOCS"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.5"
+    "dsh": "^0.4.0-rc.1"
   },
   "dsh": {
     "bundle": {
