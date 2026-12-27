@@ -492,6 +492,7 @@
             favorite: draft.favorite,
             contextGroups: draft.contextGroups,
             prompt,
+            cardCarry: draft.cardCarry === null || draft.cardCarry === undefined ? null : draft.cardCarry,
           })
           const savedId = typeof payload.savedPersonaId === 'string' ? payload.savedPersonaId : selectedId
           const saved = savedId === null
@@ -704,7 +705,6 @@
         setBusy('import-profile')
         try {
           let result
-          let ignoredFields = []
           let cardSpec = null
           if (extension === 'png') {
             const bytes = new Uint8Array(await file.arrayBuffer())
@@ -712,7 +712,6 @@
             const avatarBytes = stripCharacterCardPngChunks(bytes)
             const avatarDataUrl = avatarBytes.length <= AVATAR_STORED_MAX_BYTES ? pngBytesToDataUrl(avatarBytes) : ''
             result = characterCardToImport(card, { avatarDataUrl })
-            ignoredFields = result.ignoredFields
             cardSpec = result.cardSpec
           } else {
             const text = await readProfileFileText(file)
@@ -720,7 +719,6 @@
               const card = parseCharacterCardJsonText(text)
               if (card !== null) {
                 result = characterCardToImport(card)
-                ignoredFields = result.ignoredFields
                 cardSpec = result.cardSpec
               } else {
                 result = parseProfileJson(text)
@@ -736,6 +734,7 @@
             if (knownFields.has(property)) included[property] = true
           }
           if (Object.keys(included).length === 0) throw errorWithCode('profile-invalid')
+          const cardCarry = result.cardCarry !== undefined && result.cardCarry !== null ? result.cardCarry : null
           setImportPreview({
             fileName: file.name,
             draft: {
@@ -746,9 +745,14 @@
               dialogues: Array.isArray(result.draft.dialogues) ? result.draft.dialogues.map(item => ({ ...item })) : [],
               emotionFeedback: normalizeEmotionFeedback(result.draft.emotionFeedback),
               relationships: Array.isArray(result.draft.relationships) ? result.draft.relationships.map(item => ({ ...item })) : [],
+              cardCarry,
             },
             included,
-            ignoredFields,
+            cardCarry,
+            includeCarry: cardCarry !== null,
+            preservedFields: Array.isArray(result.preservedFields) ? result.preservedFields : [],
+            preservedBytes: Number.isFinite(result.preservedBytes) ? result.preservedBytes : 0,
+            preservationIssue: typeof result.preservationIssue === 'string' ? result.preservationIssue : null,
             cardSpec,
           })
           setPreviewReplaceConfirm(false)
@@ -764,6 +768,17 @@
         setImportPreview(current => current === null
           ? current
           : ({ ...current, draft: { ...current.draft, [field]: value } }))
+      }
+
+      const toggleImportCarry = () => {
+        setImportPreview(current => current === null
+          ? current
+          : ({
+            ...current,
+            includeCarry: current.cardCarry !== null && current.cardCarry !== undefined
+              ? current.includeCarry !== true
+              : false,
+          }))
       }
 
       const updateImportDialogue = (index, key, value) => {
@@ -1434,6 +1449,7 @@
             favorite: persona.favorite === true,
             contextGroups: normalizeContextGroups(persona.contextGroups),
             prompt: persona.prompt,
+            cardCarry: persona.cardCarry === null || persona.cardCarry === undefined ? null : persona.cardCarry,
           })),
         }
         const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: 'application/json' })
@@ -1904,7 +1920,11 @@
           const recognizedCount = Object.keys(importPreview.included).length
           const fieldDefinitions = IMPORT_FIELD_DEFS.filter(definition =>
             Object.prototype.hasOwnProperty.call(importPreview.included, definition.field))
-          const ignoredFields = Array.isArray(importPreview.ignoredFields) ? importPreview.ignoredFields : []
+          const preservedFields = Array.isArray(importPreview.preservedFields) ? importPreview.preservedFields : []
+          const preservationIssue = typeof importPreview.preservationIssue === 'string' ? importPreview.preservationIssue : null
+          const carryAvailable = importPreview.cardCarry !== null && importPreview.cardCarry !== undefined
+          const carryEnabled = carryAvailable && importPreview.includeCarry === true
+          const carryKilobytes = Math.max(1, Math.ceil((Number.isFinite(importPreview.preservedBytes) ? importPreview.preservedBytes : 0) / 1024))
           const missingRequired = IMPORT_FIELD_DEFS
             .filter(definition => definition.required === true
               && (typeof previewSelectedDraft[definition.field] !== 'string'
@@ -1927,8 +1947,28 @@
             importPreview.cardSpec !== null && importPreview.cardSpec !== undefined
               ? h('p', { className: 'pw-hint' }, t('workbench.importPreviewCard'))
               : null,
-            ignoredFields.length > 0
-              ? h('p', { className: 'pw-hint' }, t('workbench.importPreviewIgnored', { fields: ignoredFields.join(', ') }))
+            preservationIssue !== null
+              ? h('div', { className: 'pw-callout', role: 'note' },
+                h('p', null, t(
+                  preservationIssue === 'card-carry-too-large'
+                    ? 'workbench.importPreviewCarryTooLarge'
+                    : 'workbench.importPreviewCarryInvalid',
+                  { fields: preservedFields.join(', ') || '—' },
+                )))
+              : null,
+            carryAvailable
+              ? h('div', { className: 'pw-callout', role: 'note' },
+                h('p', null, t('workbench.importPreviewPreserved', { fields: preservedFields.join(', ') || '—' })),
+                h('label', { className: 'pw-check' },
+                  h('input', {
+                    type: 'checkbox',
+                    checked: carryEnabled,
+                    disabled: previewLocked,
+                    onChange: toggleImportCarry,
+                  }),
+                  h('span', null, t('workbench.importPreviewKeepCarry', { kb: carryKilobytes }))),
+                carryEnabled ? null : h('p', { className: 'pw-hint' }, t('workbench.importPreviewCarryOff')),
+                h('p', { className: 'pw-hint' }, t('workbench.importPreviewCarryMapped')))
               : null,
             missingRequired.length > 0
               ? h('div', { className: 'pw-callout' },
@@ -2255,6 +2295,12 @@
           if (duplicateIdentity) {
             editorChildren.push(h('div', { key: 'duplicateIdentity', className: 'pw-callout', role: 'status' },
               h('p', null, t('workbench.duplicateIdentity'))))
+          }
+
+          const carriedFieldCount = describeCardCarryFields(draft.cardCarry).length
+          if (carriedFieldCount > 0) {
+            editorChildren.push(h('p', { key: 'cardCarry', className: 'pw-hint' },
+              t('workbench.cardCarryHint', { count: carriedFieldCount })))
           }
 
           const {

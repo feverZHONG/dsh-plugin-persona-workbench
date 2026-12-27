@@ -6,9 +6,9 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.10.2 (2026-12-27) DSH 0.4 compatibility maintenance**: adopts DSH 0.4.0-rc.1 as the supported baseline, updates `engines.dsh`, and rechecks the Host, Client, model, and read-aloud interfaces used by the plugin. The built-in reading controls still expose `data-read-aloud` as `idle` / `loading` / `playing`; persona read-aloud's yielding and fallback notice still apply, but this remains a non-public DSH API. This release changes no runtime features, storage, backups, character cards, or UI behavior.
+> **v2.11.0 (2026-12-27) lossless character-card carry**: when importing a card, fields the workbench does not map and third-party extensions (greetings, alternate greetings, character book, post-history instructions, V3 group-only greetings and asset descriptors, unknown fields) are kept verbatim and written back on JSON / PNG export. They are never injected or executed. The import preview lists them and lets you opt out; V3 cards still export as V3. Backups move to v13, and the carried original is capped at 2 MiB per persona.
 >
-> Backup format v12 · Character card extension v4 · Keep the 10 most recent snapshots
+> Backup format v13 · Character card extension v4 · Keep the 10 most recent snapshots
 
 ## Feature illustration
 
@@ -26,6 +26,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 - **Avatars, voices, and read-aloud**: Crop an avatar and show it in sessions; read final assistant replies with a DSH voice or optional `edge-tts`.
 - **AI import and assist**: Draft from source material or rewrite chosen fields; review results item by item, with no automatic save.
 - **Cards, backups, history**: Import, export, and back up V2 JSON/PNG cards and older data; compare 10 local versions. Optional **Origin** separates duplicate names.
+- **Kept-as-is originals (never executed)**: Unmapped card fields and third-party extensions stay with the persona and are written back on export; they never enter context, rehearsal, AI calls, or read-aloud.
 - **Read-only persona bridge**: The version 1 `personaWorkbench` Host service gives sibling plugins saved summaries, rendered context, and a display avatar; no drafts or writes.
 
 ## Quick start
@@ -40,7 +41,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 | **One-click AI import** (title bar) | Paste material or add multiple files and fill a new draft with the default model |
 | **Import profile** (title bar) | Import JSON, Markdown, TXT, or a character card, preview field by field, then apply |
 | **AI assist** (top right of the editor) | Fill empty fields, or generate or rewrite chosen fields |
-| **Export character card…** (top right of the editor) | Export a V2 JSON or PNG character card |
+| **Export character card…** (top right of the editor) | Export a JSON or PNG character card; a V3 card with a kept original exports as V3 |
 | **Version history** (top right of the editor) | Inspect differences and load an older version into the current draft |
 | **JSON template** (title bar) | Download a complete example and three guidance notes in the current interface language |
 
@@ -60,6 +61,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 | One-click AI import | Accepts up to 20,000 characters of material per call. Appended files may total 64 MiB, but final material must still fit within 20,000 characters. Keeps character facts only, preferring dedicated fields. |
 | AI assist | Sends every AI-editable draft field, including unselected and blank ones but excluding avatar, voice, origin, and favorite/block switches, plus up to 500 characters of extra instructions. Only checked fields are written. Failure, stop, or close applies no partial result. |
 | Read-aloud | A click reads the displayed assistant reply after Markdown, code blocks, images, and link targets are removed. Previews are capped at 500 characters, read bodies at 2,000; DSH raw PCM at 32 MiB, Edge mono MP3 at 8 MiB. Canceling, leaving, or starting DSH built-in reading terminates the active request or Edge child process. |
+| Kept-as-is original | Unmapped fields and third-party extensions are stored as inert JSON, capped at **2 MiB** and 32 nesting levels per persona; they are never injected, executed, or rendered, and asset URIs are never fetched. If the cap is exceeded, the preview lists what will not be kept and leaves the mapped-field import to you. Backups include this content and grow accordingly. |
 | Prompt injection | Cleaned persona text sits inside an untrusted-data boundary with a content fingerprint, but injection cannot be eliminated and this is **not a permission sandbox**. DSH still controls tool allowlists, sandboxing, approvals, and secrets; the plugin never disables tools or changes permissions. |
 | Local data | Personas, selections, and the 10 most recent versions live in DSH `storageDomain` without additional plugin encryption. Backups contain every persona and avatar; history is excluded from backups and cards, is deleted with its persona, and excludes avatars. Rehearsal transcripts and provisional output stay in page memory. Providers may retain input under their own policies. |
 
@@ -67,17 +69,22 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 | Item | Current format | Notes |
 |:-----|:---------------|:------|
-| Backup JSON | v12 | Includes source-qualified `voice`, `origin`, and `contextGroups`; excludes version history |
-| Character card extension | v4 | Full persona, origin, and source-qualified `voice`; standard fields export as V2 JSON or PNG |
-| Import compatibility | v1–v12 | Older backups fill missing fields with defaults; bare `voice` values read as DSH voices; older cards without `origin` read it as empty |
+| Backup JSON | v13 | Includes source-qualified `voice`, `origin`, `contextGroups`, and the `cardCarry` block; excludes version history |
+| Character card extension | v4 | Full persona, origin, and source-qualified `voice`; an attached original writes unmapped fields back verbatim, V1/V2 export as V2 and V3 as V3 JSON/PNG |
+| Import compatibility | v1–v13 | Older backups fill missing fields with defaults; v12 and earlier have no carried original; bare `voice` values read as DSH voices; older cards without `origin` read it as empty |
+| Kept-as-is original | `cardCarry` v1 | Unmapped plain JSON only, at most 2 MiB and 32 nesting levels per persona; excludes anything the workbench regenerates |
 | Version history | Local | 10 most recent snapshots; excludes avatars and backups |
 
-- Backups export as `dsh-persona-workbench` v12. Imports are limited to 64 MiB per file, validate the whole batch, and skip only exactly identical personas.
+- Backups export as `dsh-persona-workbench` v13 and still import v1–v13; older backups carry no original. Imports are limited to 64 MiB per file, validate the whole batch, and skip only exactly identical personas.
 - Profile files open a preview first, so fields can be edited or ignored without changing saved personas.
 - **JSON templates** follow the interface language and contain all 32 fields, 13 injection switches, the 6×3 emotional-response matrix, and a valid placeholder avatar; the notes block is ignored.
-- `first_mes`, `alternate_greetings`, `character_book`, and `post_history_instructions` are not mapped yet and are listed in the preview.
+- **Kept-as-is original**: Unmapped fields (`first_mes`, `alternate_greetings`, `character_book`, `post_history_instructions`, `creator_notes`, `creator`, `character_version`) and V3 `group_only_greetings` / `assets` / `nickname` are kept verbatim.
+- **Also preserved**: Unknown fields and third-party `extensions.*` are kept verbatim and written back on export.
+- **Carry boundary**: Mapped fields are rewritten from the edited draft and previous values are not stored separately. The promise covers unmapped content, not a byte-identical whole-card round trip.
+- **Never executed**: Kept content is never executed or injected; `assets` keep descriptors only and are never fetched, and CHARX archives are not supported.
+- **Preview and limits**: The import preview lists kept fields and lets you opt out. Over-limit or overly deep content is listed as not kept while mapped fields still import. Re-importing the workbench's own export creates no new carry block.
 - **Avatars**: PNG, JPEG, WebP, or GIF input up to 20 MiB. New avatars prefer transparent WebP, fall back to PNG, and are stored up to 1 MiB. Existing avatars and imports are not transcoded; GIF keeps its first frame.
-- **Character-card PNG**: `chara` / `ccv3` text is read with bounded streaming decompression (8 MiB total, at most 32 chunks); candidate chunks are CRC-checked and damaged ones skipped.
+- **Character-card PNG**: `chara` / `ccv3` text is read with bounded streaming decompression (8 MiB total, at most 32 chunks); candidate chunks are CRC-checked and damaged ones skipped. Export writes `chara` (V1/V2) or `ccv3` (V3).
 - Exceeding the card-text budget reports an error. A PNG image body above 1 MiB is not stored as an avatar, but its card text remains readable within the budget.
 
 ## Installation and compatibility

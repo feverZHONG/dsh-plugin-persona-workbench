@@ -439,5 +439,9 @@
             : undefined
         }
       }
+      if (preview.includeCarry === true && preview.draft !== null && typeof preview.draft === 'object') {
+        const carried = readCardCarry(preview.draft.cardCarry)
+        draft.cardCarry = carried.ok ? carried.value : null
+      }
       return draft
     }

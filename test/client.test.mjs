@@ -507,7 +507,17 @@ assert.equal(mappedCard.draft.background, 'A ruined kingdom.')
 assert.deepEqual(mappedCard.draft.dialogues, [{ question: 'Who are you?', answer: 'A knight.' }])
 assert.equal(mappedCard.draft.tagsText, 'knight, kind')
 assert.equal(mappedCard.draft.contextGroups.appearance, true)
-assert.deepEqual(mappedCard.ignoredFields, ['first_mes', 'post_history_instructions'])
+assert.deepEqual(mappedCard.preservedFields, ['first_mes', 'creator_notes', 'post_history_instructions'])
+assert.equal(mappedCard.preservationIssue, null)
+assert.equal(mappedCard.cardCarry.spec, 'chara_card_v2')
+assert.equal(mappedCard.cardCarry.specVersion, '2.0')
+assert.deepEqual(mappedCard.cardCarry.data, {
+  first_mes: 'Well met.',
+  creator_notes: 'Author notes.',
+  post_history_instructions: 'Remain active.',
+})
+assert.deepEqual(mappedCard.cardCarry.root, {})
+assert.equal(Object.prototype.hasOwnProperty.call(mappedCard.cardCarry.data, 'description'), false)
 assert.equal(parseCharacterCardJsonText(JSON.stringify({
   name: 'V1 Card',
   description: 'Old style card.',
@@ -587,6 +597,169 @@ assert.throws(
   () => parseCharacterCardJsonText(JSON.stringify({ spec: 'chara_card_v2', data: [] })),
   error => error.code === 'character-card-invalid',
 )
+
+// v2.11.0 lossless carry: unmapped fields survive import -> export verbatim.
+assert.equal(roundTripCard.cardCarry, null)
+assert.deepEqual(roundTripCard.preservedFields, [])
+
+const richCardSource = {
+  spec: 'chara_card_v2',
+  spec_version: '2.0',
+  root_extra: { keep: 'CANARY-ROOT' },
+  data: {
+    name: 'Carry Knight',
+    description: 'A wandering knight.',
+    personality: 'Stoic and kind.',
+    scenario: 'A ruined kingdom.',
+    first_mes: 'CANARY-FIRST',
+    mes_example: '',
+    system_prompt: 'Stay in character.',
+    post_history_instructions: 'CANARY-POST',
+    alternate_greetings: ['CANARY-ALT'],
+    creator: 'Author',
+    character_version: '1.2',
+    creator_notes: 'CANARY-NOTES',
+    tags: ['knight'],
+    character_book: { name: 'CANARY-BOOK', entries: [{ keys: ['k'], content: 'CANARY-ENTRY' }] },
+    unknown_field: { nested: [1, 'CANARY-UNKNOWN'] },
+    extensions: { 'third-party': { keep: 'CANARY-EXT' } },
+  },
+}
+const richCard = parseCharacterCardJsonText(JSON.stringify(richCardSource))
+const richImport = characterCardToImport(richCard)
+assert.equal(richImport.draft.name, 'Carry Knight')
+assert.equal(richImport.draft.cardCarry, null)
+assert.equal(richImport.preservationIssue, null)
+assert.deepEqual(richImport.preservedFields, [
+  'first_mes', 'post_history_instructions', 'alternate_greetings', 'creator',
+  'character_version', 'creator_notes', 'character_book', 'unknown_field',
+  'extensions.third-party', 'root.root_extra',
+])
+assert.deepEqual(richImport.cardCarry.root, { root_extra: { keep: 'CANARY-ROOT' } })
+assert.deepEqual(richImport.cardCarry.data.first_mes, 'CANARY-FIRST')
+assert.deepEqual(richImport.cardCarry.data.extensions, { 'third-party': { keep: 'CANARY-EXT' } })
+assert.equal(Object.prototype.hasOwnProperty.call(richImport.cardCarry.data, 'description'), false)
+assert.equal(Object.prototype.hasOwnProperty.call(richImport.cardCarry.data, 'extensions'), true)
+const richExport = buildCharacterCard({ ...richImport.draft, cardCarry: richImport.cardCarry })
+assert.equal(richExport.spec, 'chara_card_v2')
+assert.equal(richExport.data.first_mes, 'CANARY-FIRST')
+assert.equal(richExport.first_mes, 'CANARY-FIRST')
+assert.deepEqual(richExport.data.alternate_greetings, ['CANARY-ALT'])
+assert.equal(richExport.data.creator_notes, 'CANARY-NOTES')
+assert.equal(richExport.data.creator, 'Author')
+assert.equal(richExport.data.character_version, '1.2')
+assert.deepEqual(richExport.data.character_book, richCardSource.data.character_book)
+assert.deepEqual(richExport.data.unknown_field, richCardSource.data.unknown_field)
+assert.deepEqual(richExport.data.extensions['third-party'], { keep: 'CANARY-EXT' })
+assert.equal(richExport.data.extensions['dsh-persona-workbench'].version, 4)
+assert.deepEqual(richExport.root_extra, { keep: 'CANARY-ROOT' })
+assert.equal(richExport.data.system_prompt, richImport.draft.prompt)
+assert.equal(richExport.data.description.includes('A wandering knight.'), false)
+assert.equal(richExport.data.description.includes('CANARY-FIRST'), false)
+const richReimport = characterCardToImport(richExport)
+assert.deepEqual(richReimport.cardCarry, richImport.cardCarry)
+assert.deepEqual([...richReimport.preservedFields].sort(), [...richImport.preservedFields].sort())
+assert.deepEqual(
+  buildCharacterCard({ ...richReimport.draft, cardCarry: richReimport.cardCarry }),
+  richExport,
+)
+const richEdited = buildCharacterCard({
+  ...richImport.draft,
+  cardCarry: richImport.cardCarry,
+  personalityCore: 'Changed core.',
+})
+assert.equal(richEdited.data.personality.includes('Changed core.'), true)
+assert.equal(richEdited.data.first_mes, 'CANARY-FIRST')
+
+const v3Source = {
+  spec: 'chara_card_v3',
+  spec_version: '3.0',
+  data: {
+    name: 'V3 Card',
+    description: 'V3 description.',
+    first_mes: 'CANARY-V3-FIRST',
+    group_only_greetings: ['CANARY-GROUP'],
+    assets: [{ type: 'icon', uri: 'data:image/png;base64,AAAA', name: 'icon', ext: 'png' }],
+    nickname: 'CANARY-NICK',
+    extensions: { 'other-tool': { flag: true } },
+  },
+}
+const v3Import = characterCardToImport(parseCharacterCardJsonText(JSON.stringify(v3Source)))
+assert.equal(v3Import.cardCarry.spec, 'chara_card_v3')
+assert.deepEqual(v3Import.preservedFields, [
+  'first_mes', 'group_only_greetings', 'assets', 'nickname', 'extensions.other-tool',
+])
+const v3Export = buildCharacterCard({ ...v3Import.draft, cardCarry: v3Import.cardCarry })
+assert.equal(v3Export.spec, 'chara_card_v3')
+assert.equal(v3Export.spec_version, '3.0')
+assert.equal(Object.prototype.hasOwnProperty.call(v3Export, 'name'), false)
+assert.deepEqual(v3Export.data.assets, v3Source.data.assets)
+assert.deepEqual(v3Export.data.group_only_greetings, ['CANARY-GROUP'])
+assert.equal(v3Export.data.nickname, 'CANARY-NICK')
+assert.equal(v3Export.data.extensions['dsh-persona-workbench'].version, 4)
+assert.deepEqual(characterCardToImport(v3Export).cardCarry, v3Import.cardCarry)
+const v3Png = insertCharacterCardPngText(sourcePng, v3Export)
+const v3ParsedPng = await parseCharacterCardPng(v3Png)
+assert.equal(v3ParsedPng.spec, 'chara_card_v3')
+assert.deepEqual(v3ParsedPng.data.assets, v3Source.data.assets)
+assert.deepEqual(stripCharacterCardPngChunks(v3Png), sourcePng)
+
+const v1Import = characterCardToImport(parseCharacterCardJsonText(JSON.stringify({
+  name: 'V1 Carry', description: 'Old style.', personality: 'Kind.', scenario: 'A town.',
+  first_mes: 'CANARY-V1', mes_example: '',
+})))
+assert.equal(v1Import.cardSpec, 'chara_card_v1')
+assert.equal(v1Import.cardCarry.spec, 'chara_card_v2')
+assert.deepEqual(v1Import.preservedFields, ['first_mes'])
+const v1Export = buildCharacterCard({ ...v1Import.draft, cardCarry: v1Import.cardCarry })
+assert.equal(v1Export.spec, 'chara_card_v2')
+assert.equal(v1Export.data.first_mes, 'CANARY-V1')
+assert.equal(v1Export.first_mes, 'CANARY-V1')
+
+// Oversized and too-deep remainders stay importable as mapped fields only.
+const oversizedImport = characterCardToImport(parseCharacterCardJsonText(JSON.stringify({
+  spec: 'chara_card_v2',
+  data: { name: 'Big Card', description: 'x', unknown_blob: 'x'.repeat(2 * 1024 * 1024 + 16) },
+})))
+assert.equal(oversizedImport.cardCarry, null)
+assert.equal(oversizedImport.preservationIssue, 'card-carry-too-large')
+assert.deepEqual(oversizedImport.preservedFields, ['unknown_blob'])
+assert.equal(oversizedImport.draft.name, 'Big Card')
+let deepValue = 'leaf'
+for (let depth = 0; depth < 40; depth += 1) deepValue = [deepValue]
+const deepImport = characterCardToImport(parseCharacterCardJsonText(JSON.stringify({
+  spec: 'chara_card_v2',
+  data: { name: 'Deep Card', description: 'x', deep_field: deepValue },
+})))
+assert.equal(deepImport.cardCarry, null)
+assert.equal(deepImport.preservationIssue, 'card-carry-too-large')
+
+// Draft/preview wiring: carry only travels when the preview opt-in is on.
+const previewCarryOn = draftFromImportPreview({
+  draft: { ...richImport.draft, cardCarry: richImport.cardCarry },
+  included: { name: true },
+  includeCarry: true,
+})
+assert.deepEqual(previewCarryOn.cardCarry, richImport.cardCarry)
+const previewCarryOff = draftFromImportPreview({
+  draft: { ...richImport.draft, cardCarry: richImport.cardCarry },
+  included: { name: true },
+  includeCarry: false,
+})
+assert.equal(previewCarryOff.cardCarry, null)
+const carriedPersona = draftFromPersona({ ...template.draft, tags: [], cardCarry: richImport.cardCarry })
+assert.deepEqual(carriedPersona.cardCarry, richImport.cardCarry)
+carriedPersona.cardCarry.data.first_mes = 'mutated'
+assert.equal(richImport.cardCarry.data.first_mes, 'CANARY-FIRST')
+assert.equal(sameDraft({ ...template.draft, cardCarry: richImport.cardCarry }, template.draft), false)
+const carryAssistPayload = buildAiAssistPayload(
+  { ...template.draft, cardCarry: richImport.cardCarry },
+  ['appearance'],
+  'fill',
+  '',
+  key => key,
+)
+assert.equal(JSON.stringify(carryAssistPayload).includes('CANARY-'), false)
 
 // Character-card PNG metadata is decompressed incrementally under a hard cap.
 function testPngChunk(type, data) {
@@ -1994,12 +2167,14 @@ for (const invalid of [
   const draft = {
     name: 'Mira', identity: 'archivist', prompt: 'Speak warmly.', avatar: 'data:image/png;base64,secret',
     voice: 'dsh:stella', contextGroups: { speech: true }, unrelated: 'drop me',
+    cardCarry: { version: 1, spec: 'chara_card_v2', specVersion: '2.0', data: { first_mes: 'CANARY-AUDITION' }, root: {} },
   }
   const snapshot = JSON.parse(JSON.stringify(auditionDraftPayload(draft)))
   assert.equal(snapshot.name, 'Mira')
   assert.equal('avatar' in snapshot, false)
   assert.equal('voice' in snapshot, false)
   assert.equal('unrelated' in snapshot, false)
+  assert.equal('cardCarry' in snapshot, false)
   assert.equal(auditionDraftMatches(snapshot, draft), true)
   draft.identity = 'changed after start'
   assert.equal(snapshot.identity, 'archivist')

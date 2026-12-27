@@ -304,11 +304,14 @@
       const chunks = readPngChunks(bytes)
       const parts = [PNG_SIGNATURE]
       let inserted = false
+      // V3 cards use the `ccv3` text chunk; V1/V2 keep `chara`. Both are
+      // stripped before inserting, so one card never leaves a stale twin.
+      const keyword = isCardRecord(card) && card.spec === 'chara_card_v3' ? 'ccv3' : 'chara'
       for (const chunk of chunks) {
         if (isCharacterCardTextChunk(chunk)) continue
         if (chunk.type === 'IHDR') {
           parts.push(bytes.subarray(chunk.start, chunk.end))
-          parts.push(createPngTextChunk('chara', payload))
+          parts.push(createPngTextChunk(keyword, payload))
           inserted = true
           continue
         }
@@ -497,17 +500,45 @@
         character_version: '',
         extensions: { [CHARACTER_CARD_EXTENSION_KEY]: extension },
       }
-      return {
-        spec: 'chara_card_v2',
-        spec_version: '2.0',
-        name,
-        description,
-        personality,
-        scenario,
-        first_mes: data.first_mes,
-        mes_example: mesExample,
-        data,
+      const carryCheck = readCardCarry(draft.cardCarry)
+      const carry = carryCheck.ok ? carryCheck.value : null
+      if (carry !== null) {
+        // Unmapped fields are written back verbatim; the workbench never
+        // executes or injects them. Regenerated keys always win.
+        for (const key of Object.keys(carry.data)) {
+          if (key === 'extensions') continue
+          cardCarrySet(data, key, cardCarryClone(carry.data[key]))
+        }
+        if (isCardRecord(carry.data.extensions)) {
+          const mergedExtensions = cardCarryClone(carry.data.extensions)
+          cardCarrySet(mergedExtensions, CHARACTER_CARD_EXTENSION_KEY, data.extensions[CHARACTER_CARD_EXTENSION_KEY])
+          data.extensions = mergedExtensions
+        }
       }
+      const spec = carry !== null ? carry.spec : 'chara_card_v2'
+      const specVersion = carry !== null ? carry.specVersion : '2.0'
+      let result
+      if (spec === 'chara_card_v3') {
+        result = { spec, spec_version: specVersion, data }
+      } else {
+        result = {
+          spec: 'chara_card_v2',
+          spec_version: specVersion,
+          name: data.name,
+          description: data.description,
+          personality: data.personality,
+          scenario: data.scenario,
+          first_mes: data.first_mes,
+          mes_example: data.mes_example,
+          data,
+        }
+      }
+      if (carry !== null && isCardRecord(carry.root)) {
+        for (const key of Object.keys(carry.root)) {
+          cardCarrySet(result, key, cardCarryClone(carry.root[key]))
+        }
+      }
+      return result
     }
 
     function characterCardToImport(card, options = {}) {
@@ -537,18 +568,6 @@
       if (isCardRecord(extension) && isCardRecord(extension.persona)) {
         Object.assign(fields, extension.persona)
       }
-      const ignoredFields = []
-      if (cardText(data.first_mes).length > 0) ignoredFields.push('first_mes')
-      if (Array.isArray(data.alternate_greetings)
-        && data.alternate_greetings.some(item => typeof item === 'string' && item.trim().length > 0)) {
-        ignoredFields.push('alternate_greetings')
-      }
-      if (isCardRecord(data.character_book)
-        && Array.isArray(data.character_book.entries)
-        && data.character_book.entries.length > 0) {
-        ignoredFields.push('character_book')
-      }
-      if (cardText(data.post_history_instructions).length > 0) ignoredFields.push('post_history_instructions')
       let result
       try {
         result = buildImportedDraft(fields)
@@ -556,7 +575,18 @@
         if (error && error.code === 'profile-invalid') throw errorWithCode('character-card-invalid')
         throw error
       }
-      return { ...result, ignoredFields, cardSpec: card.spec }
+      // Diff against the card this draft would export without a carry, so
+      // only content the workbench does not generate is kept verbatim.
+      const baseline = buildCharacterCard(result.draft, { includeAvatar: false })
+      const carried = deriveCardCarry(card, baseline)
+      return {
+        ...result,
+        cardCarry: carried.carry,
+        preservedFields: carried.preservedFields,
+        preservedBytes: carried.preservedBytes,
+        preservationIssue: carried.issue,
+        cardSpec: card.spec,
+      }
     }
 
     function characterCardFileName(name, extension) {

@@ -5,6 +5,11 @@
         && entry.fields !== null && typeof entry.fields === 'object' && !Array.isArray(entry.fields)
         ? entry.fields
         : {}
+      // History snapshots never store the inert card carry; restoring an old
+      // revision keeps the currently attached original rather than dropping it.
+      const carried = readCardCarry(currentDraft !== null && typeof currentDraft === 'object'
+        ? currentDraft.cardCarry
+        : null)
       return draftFromPersona({
         ...fields,
         name: typeof fields.name === 'string' ? fields.name : '',
@@ -13,6 +18,7 @@
           && typeof currentDraft.avatar === 'string'
           ? currentDraft.avatar
           : '',
+        cardCarry: carried.ok ? carried.value : null,
       })
     }
 

@@ -9,6 +9,7 @@ const OUTPUT = path.join(ROOT, 'client.js')
 const SECTIONS = [
   'header.js',
   '@contract',
+  '@card-carry',
   '@voices',
   'constants.js',
   'model.js',
@@ -42,6 +43,12 @@ function renderClient() {
   const sections = SECTIONS.map(name => {
     if (name === '@contract') {
       return fs.readFileSync(CONTRACT, 'utf8')
+        .replace(/\r\n/g, '\n')
+        .replace(/^export\s+/gm, '')
+        .trimEnd()
+    }
+    if (name === '@card-carry') {
+      return fs.readFileSync(path.join(ROOT, 'shared', 'card-carry.js'), 'utf8')
         .replace(/\r\n/g, '\n')
         .replace(/^export\s+/gm, '')
         .trimEnd()

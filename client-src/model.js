@@ -45,6 +45,7 @@
       favorite: false,
       contextGroups: defaultContextGroups(),
       prompt: '',
+      cardCarry: null,
     }
     function birthdayDaysInMonth(month, year) {
       if (month === 2) {
@@ -340,6 +341,7 @@
       return true
     }
     function draftFromPersona(persona) {
+      const carried = readCardCarry(persona.cardCarry)
       return {
         name: persona.name,
         origin: typeof persona.origin === 'string' ? persona.origin : '',
@@ -373,6 +375,7 @@
         favorite: persona.favorite === true,
         contextGroups: normalizeContextGroups(persona.contextGroups),
         prompt: persona.prompt,
+        cardCarry: carried.ok ? carried.value : null,
       }
     }
     function sameContextGroups(a, b) {
@@ -415,6 +418,7 @@
         && a.favorite === b.favorite
         && sameContextGroups(a.contextGroups, b.contextGroups)
         && a.prompt === b.prompt
+        && sameCardCarryValue(a.cardCarry ?? null, b.cardCarry ?? null)
     }
     function resolveDraftBaseline(draft, selectedBaseline, previousBaseline) {
       if (sameDraft(draft, selectedBaseline)) return { baseline: selectedBaseline, clean: true }

@@ -679,7 +679,7 @@ assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false
 // Wrong envelope version is refused.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 13,
+  version: 14,
   personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
 })
 assert.equal(result.status, 400)
@@ -2511,6 +2511,137 @@ assert.equal(result.body.code, 'persona-not-found')
   assert.equal(typeof snapshot.contextText, 'string')
   assert.ok(snapshot.contextText.length > 0)
   assert.equal(service.getPersonaSnapshot('missing'), null)
+}
+
+// v2.11.0 lossless card carry: stored, served to the workbench client, and
+// kept out of the read-only bridge and history snapshots.
+{
+  const runtime = await createRuntime()
+  const carry = {
+    version: 1,
+    spec: 'chara_card_v2',
+    specVersion: '2.0',
+    data: {
+      first_mes: 'CANARY-FIRST',
+      character_book: { entries: [{ content: 'CANARY-BOOK' }] },
+      extensions: { 'third-party': { token: 'CANARY-EXT' } },
+    },
+    root: { root_extra: 'CANARY-ROOT' },
+  }
+  let result = await request(runtime.routes.get(SAVE), 'POST', {
+    name: 'Carry Persona', userAddress: 'you', identity: 'x', prompt: 'Be steady.', cardCarry: carry,
+  }, { raw: true })
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.body.savedPersona.cardCarry, carry)
+  const id = result.body.savedPersonaId
+  let state = await request(runtime.routes.get(STATE), 'GET')
+  assert.deepEqual(state.body.personas.find(persona => persona.id === id).cardCarry, carry)
+
+  const service = runtime.ctx.__provided.get('personaWorkbench')
+  const snapshot = service.getPersonaSnapshot(id)
+  assert.equal(Object.hasOwn(snapshot, 'cardCarry'), false)
+  assert.equal(Object.hasOwn(service.listPersonas().personas[0], 'cardCarry'), false)
+  assert.equal(JSON.stringify(snapshot).includes('CANARY-'), false)
+  assert.equal(JSON.stringify(service.listPersonas()).includes('CANARY-'), false)
+
+  result = await request(runtime.routes.get(SAVE), 'POST', {
+    id, name: 'Carry Persona', userAddress: 'you', identity: 'x', prompt: 'Be changed.', cardCarry: carry,
+  }, { raw: true })
+  assert.equal(result.status, 200)
+  result = await request(runtime.routes.get(HISTORY), 'POST', { id })
+  assert.equal(result.status, 200)
+  const firstRevision = result.body.history.find(entry => entry.revision === 1)
+  assert.ok(firstRevision)
+  assert.equal(firstRevision.fields.cardCarry ?? null, null)
+  assert.equal(JSON.stringify(firstRevision.fields).includes('CANARY-'), false)
+
+  const invalidCarries = [
+    [{ version: 1, spec: 'chara_card_v2', specVersion: '2.0', data: { name: 'regenerated' }, root: {} }, 'card-carry-invalid'],
+    [{ version: 1, spec: 'chara_card_v2', specVersion: '2.0', data: { extensions: { 'dsh-persona-workbench': {} } }, root: {} }, 'card-carry-invalid'],
+    [{ version: 1, spec: 'chara_card_v2', specVersion: '2.0', data: { unknown_blob: 'x'.repeat(2 * 1024 * 1024 + 16) }, root: {} }, 'card-carry-too-large'],
+  ]
+  for (const [badCarry, expectedCode] of invalidCarries) {
+    result = await request(runtime.routes.get(SAVE), 'POST', {
+      name: 'Rejected Carry', userAddress: 'you', identity: 'x', prompt: 'No.', cardCarry: badCarry,
+    }, { raw: true })
+    assert.equal(result.status, 400)
+    assert.equal(result.body.code, expectedCode)
+  }
+  state = await request(runtime.routes.get(STATE), 'GET')
+  assert.equal(state.body.personas.some(persona => persona.name === 'Rejected Carry'), false)
+}
+
+// Backup v13 imports the carry; older versions ignore it; invalid v13 is refused whole.
+{
+  const runtime = await createRuntime()
+  const carry = {
+    version: 1,
+    spec: 'chara_card_v3',
+    specVersion: '3.0',
+    data: { assets: [{ type: 'icon', uri: 'data:image/png;base64,AAAA' }], group_only_greetings: ['CANARY-GROUP'] },
+    root: {},
+  }
+  let result = await request(runtime.routes.get(IMPORT), 'POST', {
+    format: 'dsh-persona-workbench',
+    version: 13,
+    personas: [{ name: 'Backup Carry', userAddress: 'you', identity: 'x', prompt: 'Be.', cardCarry: carry }],
+  })
+  assert.equal(result.status, 200)
+  let state = await request(runtime.routes.get(STATE), 'GET')
+  assert.deepEqual(state.body.personas.find(persona => persona.name === 'Backup Carry').cardCarry, carry)
+
+  result = await request(runtime.routes.get(IMPORT), 'POST', {
+    format: 'dsh-persona-workbench',
+    version: 13,
+    personas: [{ name: 'Backup Carry', userAddress: 'you', identity: 'x', prompt: 'Be.', cardCarry: carry }],
+  })
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.body.skippedNames, ['Backup Carry'])
+
+  result = await request(runtime.routes.get(IMPORT), 'POST', {
+    format: 'dsh-persona-workbench',
+    version: 12,
+    personas: [{ name: 'Old Backup Carry', userAddress: 'you', identity: 'x', prompt: 'Be.', cardCarry: carry }],
+  })
+  assert.equal(result.status, 200)
+  state = await request(runtime.routes.get(STATE), 'GET')
+  assert.equal(state.body.personas.find(persona => persona.name === 'Old Backup Carry').cardCarry, null)
+
+  result = await request(runtime.routes.get(IMPORT), 'POST', {
+    format: 'dsh-persona-workbench',
+    version: 13,
+    personas: [
+      { name: 'Bad Backup Carry', userAddress: 'you', identity: 'x', prompt: 'Be.', cardCarry: { version: 1, spec: 'chara_card_v2', specVersion: '2.0', data: { name: 'bad' }, root: {} } },
+      { name: 'Whole Batch Valid', userAddress: 'you', identity: 'x', prompt: 'Be.' },
+    ],
+  })
+  assert.equal(result.status, 400)
+  assert.equal(result.body.code, 'card-carry-invalid')
+  state = await request(runtime.routes.get(STATE), 'GET')
+  assert.equal(state.body.personas.some(persona => persona.name === 'Whole Batch Valid'), false)
+}
+
+// Stored state is lenient: an invalid optional carry is dropped, not the persona.
+{
+  const runtime = await createRuntime({
+    personas: [{
+      id: 'legacy-carry',
+      name: 'Legacy Carry',
+      userAddress: 'you',
+      identity: 'x',
+      prompt: 'Be.',
+      revision: 1,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      cardCarry: { version: 1, spec: 'chara_card_v2', specVersion: '2.0', data: { name: 'illegal' }, root: {} },
+    }],
+    selections: {},
+  })
+  const state = await request(runtime.routes.get(STATE), 'GET')
+  assert.equal(state.status, 200)
+  assert.equal(state.body.personas.length, 1)
+  assert.equal(state.body.personas[0].name, 'Legacy Carry')
+  assert.equal(state.body.personas[0].cardCarry, null)
 }
 
 console.log('host tests passed')

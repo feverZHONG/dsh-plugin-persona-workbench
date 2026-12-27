@@ -61,7 +61,7 @@ const LIMITS = {
 }
 
 const EXPORT_FORMAT = 'dsh-persona-workbench'
-const EXPORT_VERSION = 12
+const EXPORT_VERSION = 13
 const IMPORT_FORMAT = EXPORT_FORMAT
 const IMPORT_VERSION = EXPORT_VERSION
 const MAX_IMPORT_BYTES = 64 * 1024 * 1024
@@ -153,6 +153,225 @@ function estimateContextTokens(text) {
     tenths += char.codePointAt(0) > 0x7f ? 6 : 3
   }
   return Math.ceil(tenths / 10)
+}
+
+// Lossless card-carry rules shared by the Host and the generated Web Client.
+// These helpers are pure JSON: the Client build inlines them after stripping
+// export keywords, so this module must not import Node or browser APIs.
+
+/** Version of the preserved-original block stored on a persona. */
+const CARD_CARRY_VERSION = 1
+/** UTF-8 bytes of the whole serialized carry block allowed per persona. */
+const CARD_CARRY_MAX_BYTES = 2 * 1024 * 1024
+/** Maximum nesting depth accepted inside the inert JSON block. */
+const CARD_CARRY_MAX_DEPTH = 32
+const CARD_CARRY_SPEC_V2 = 'chara_card_v2'
+const CARD_CARRY_SPEC_V3 = 'chara_card_v3'
+/** The workbench's own extension key is regenerated on every export. */
+const CARD_CARRY_OWN_EXTENSION = 'dsh-persona-workbench'
+/** Card `data` keys rebuilt from the editable draft; never carried. */
+const CARD_CARRY_REGENERATED_DATA_KEYS = Object.freeze([
+  'name', 'description', 'personality', 'scenario', 'mes_example', 'system_prompt', 'tags',
+])
+/** Card root keys rebuilt from the draft or the exported card shape. */
+const CARD_CARRY_REGENERATED_ROOT_KEYS = Object.freeze([
+  'spec', 'spec_version', 'data', 'name', 'description', 'personality', 'scenario', 'first_mes', 'mes_example',
+])
+
+function cardCarryOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(object, key)
+}
+
+function cardCarryIsRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function cardCarrySet(target, key, value) {
+  Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true })
+}
+
+/** Deep-clone JSON data without mutating either side. */
+function cardCarryClone(value) {
+  if (value === undefined) return undefined
+  return JSON.parse(JSON.stringify(value))
+}
+
+/** Structure-only inspection; returns 'ok' | 'too-deep' | 'invalid'. */
+function inspectCardCarryJson(value, depth = 0, ancestors = null) {
+  if (depth > CARD_CARRY_MAX_DEPTH) return 'too-deep'
+  if (value === null) return 'ok'
+  const type = typeof value
+  if (type === 'string' || type === 'boolean') return 'ok'
+  if (type === 'number') return Number.isFinite(value) ? 'ok' : 'invalid'
+  if (type !== 'object') return 'invalid'
+  if (Array.isArray(value)) {
+    const stack = ancestors === null ? new Set() : ancestors
+    if (stack.has(value)) return 'invalid'
+    stack.add(value)
+    for (const item of value) {
+      const result = inspectCardCarryJson(item, depth + 1, stack)
+      if (result !== 'ok') return result
+    }
+    stack.delete(value)
+    return 'ok'
+  }
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return 'invalid'
+  const stack = ancestors === null ? new Set() : ancestors
+  if (stack.has(value)) return 'invalid'
+  stack.add(value)
+  for (const key of Object.keys(value)) {
+    const result = inspectCardCarryJson(value[key], depth + 1, stack)
+    if (result !== 'ok') return result
+  }
+  stack.delete(value)
+  return 'ok'
+}
+
+/** Serialized UTF-8 size; Infinity when the value cannot be serialized. */
+function cardCarryJsonBytes(value) {
+  try {
+    return new TextEncoder().encode(JSON.stringify(value)).length
+  } catch {
+    return Infinity
+  }
+}
+
+/** Key-order-insensitive JSON equality; used to skip values that equal the export defaults. */
+function sameCardCarryValue(left, right) {
+  if (left === right) return true
+  if (typeof left !== typeof right) return false
+  if (left === null || right === null) return false
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
+    for (let index = 0; index < left.length; index += 1) {
+      if (!sameCardCarryValue(left[index], right[index])) return false
+    }
+    return true
+  }
+  if (typeof left === 'object') {
+    if (!cardCarryIsRecord(left) || !cardCarryIsRecord(right)) return false
+    const leftKeys = Object.keys(left)
+    const rightKeys = Object.keys(right)
+    if (leftKeys.length !== rightKeys.length) return false
+    for (const key of leftKeys) {
+      if (!cardCarryOwn(right, key) || !sameCardCarryValue(left[key], right[key])) return false
+    }
+    return true
+  }
+  return false
+}
+
+/**
+ * Strictly validate a stored or submitted carry block.
+ * Returns { ok: true, value: cloned|null, bytes } or { ok: false, code }.
+ */
+function readCardCarry(value) {
+  if (value === null || value === undefined) return { ok: true, value: null, bytes: 0 }
+  if (!cardCarryIsRecord(value)) return { ok: false, code: 'card-carry-invalid' }
+  if (value.version !== CARD_CARRY_VERSION) return { ok: false, code: 'card-carry-invalid' }
+  if (value.spec !== CARD_CARRY_SPEC_V2 && value.spec !== CARD_CARRY_SPEC_V3) return { ok: false, code: 'card-carry-invalid' }
+  if (typeof value.specVersion !== 'string' || value.specVersion.length === 0 || value.specVersion.length > 32) return { ok: false, code: 'card-carry-invalid' }
+  if (!cardCarryIsRecord(value.data) || !cardCarryIsRecord(value.root)) return { ok: false, code: 'card-carry-invalid' }
+  for (const key of CARD_CARRY_REGENERATED_DATA_KEYS) {
+    if (cardCarryOwn(value.data, key)) return { ok: false, code: 'card-carry-invalid' }
+  }
+  if (cardCarryOwn(value.data, 'extensions')) {
+    const extensions = value.data.extensions
+    if (!cardCarryIsRecord(extensions)) return { ok: false, code: 'card-carry-invalid' }
+    if (cardCarryOwn(extensions, CARD_CARRY_OWN_EXTENSION)) return { ok: false, code: 'card-carry-invalid' }
+  }
+  for (const key of CARD_CARRY_REGENERATED_ROOT_KEYS) {
+    if (cardCarryOwn(value.root, key)) return { ok: false, code: 'card-carry-invalid' }
+  }
+  const inspected = inspectCardCarryJson(value)
+  if (inspected === 'too-deep') return { ok: false, code: 'card-carry-too-large' }
+  if (inspected !== 'ok') return { ok: false, code: 'card-carry-invalid' }
+  const cloned = {
+    version: CARD_CARRY_VERSION,
+    spec: value.spec,
+    specVersion: value.specVersion,
+    data: cardCarryClone(value.data),
+    root: cardCarryClone(value.root),
+  }
+  const bytes = cardCarryJsonBytes(cloned)
+  if (bytes > CARD_CARRY_MAX_BYTES) return { ok: false, code: 'card-carry-too-large' }
+  return { ok: true, value: cloned, bytes }
+}
+
+/** Human-readable list of preserved keys, e.g. `extensions.some-tool`. */
+function describeCardCarryFields(carry) {
+  const fields = []
+  if (!cardCarryIsRecord(carry)) return fields
+  if (cardCarryIsRecord(carry.data)) {
+    for (const key of Object.keys(carry.data)) {
+      if (key === 'extensions' && cardCarryIsRecord(carry.data.extensions)) {
+        for (const extensionKey of Object.keys(carry.data.extensions)) fields.push(`extensions.${extensionKey}`)
+      } else {
+        fields.push(key)
+      }
+    }
+  }
+  if (cardCarryIsRecord(carry.root)) {
+    for (const key of Object.keys(carry.root)) fields.push(`root.${key}`)
+  }
+  return fields
+}
+
+/**
+ * Build the inert carry block from an imported card by diffing it against the
+ * workbench-generated baseline for the same draft. Values identical to the
+ * baseline are skipped, so importing our own export never creates a carry.
+ * Returns { carry, preservedFields, preservedBytes, issue }.
+ */
+function deriveCardCarry(card, baselineCard) {
+  const empty = { carry: null, preservedFields: [], preservedBytes: 0, issue: null }
+  if (!cardCarryIsRecord(card) || !cardCarryIsRecord(card.data) || !cardCarryIsRecord(baselineCard)) return empty
+  const baselineData = cardCarryIsRecord(baselineCard.data) ? baselineCard.data : {}
+  const baselineExtensions = cardCarryIsRecord(baselineData.extensions) ? baselineData.extensions : {}
+  const preservedData = {}
+  for (const key of Object.keys(card.data)) {
+    if (CARD_CARRY_REGENERATED_DATA_KEYS.includes(key)) continue
+    if (key === 'extensions') {
+      const extensions = card.data.extensions
+      if (!cardCarryIsRecord(extensions)) continue
+      const kept = {}
+      for (const extensionKey of Object.keys(extensions)) {
+        if (extensionKey === CARD_CARRY_OWN_EXTENSION) continue
+        if (cardCarryOwn(baselineExtensions, extensionKey)
+          && sameCardCarryValue(extensions[extensionKey], baselineExtensions[extensionKey])) continue
+        cardCarrySet(kept, extensionKey, cardCarryClone(extensions[extensionKey]))
+      }
+      if (Object.keys(kept).length > 0) cardCarrySet(preservedData, 'extensions', kept)
+      continue
+    }
+    if (cardCarryOwn(baselineData, key) && sameCardCarryValue(card.data[key], baselineData[key])) continue
+    cardCarrySet(preservedData, key, cardCarryClone(card.data[key]))
+  }
+  const preservedRoot = {}
+  if (card.spec !== 'chara_card_v1') {
+    const raw = cardCarryIsRecord(card.raw) ? card.raw : card
+    for (const key of Object.keys(raw)) {
+      if (CARD_CARRY_REGENERATED_ROOT_KEYS.includes(key)) continue
+      if (cardCarryOwn(baselineCard, key) && sameCardCarryValue(raw[key], baselineCard[key])) continue
+      cardCarrySet(preservedRoot, key, cardCarryClone(raw[key]))
+    }
+  }
+  if (Object.keys(preservedData).length === 0 && Object.keys(preservedRoot).length === 0) return empty
+  const spec = card.spec === CARD_CARRY_SPEC_V3 ? CARD_CARRY_SPEC_V3 : CARD_CARRY_SPEC_V2
+  const rawSource = cardCarryIsRecord(card.raw) ? card.raw : card
+  const rawSpecVersion = typeof rawSource.spec_version === 'string' ? rawSource.spec_version : ''
+  const specVersion = rawSpecVersion.length > 0 && rawSpecVersion.length <= 32
+    ? rawSpecVersion
+    : (spec === CARD_CARRY_SPEC_V3 ? '3.0' : '2.0')
+  const candidate = { version: CARD_CARRY_VERSION, spec, specVersion, data: preservedData, root: preservedRoot }
+  const preservedFields = describeCardCarryFields(candidate)
+  const checked = readCardCarry(candidate)
+  if (!checked.ok) {
+    const bytes = cardCarryJsonBytes(candidate)
+    return { carry: null, preservedFields, preservedBytes: Number.isFinite(bytes) ? bytes : 0, issue: checked.code }
+  }
+  return { carry: checked.value, preservedFields, preservedBytes: checked.bytes, issue: null }
 }
 
 // Shared voice-reference rules and the reviewed Edge voice catalog. The Host
@@ -295,6 +514,7 @@ function edgeVoiceInfo(voice) {
       favorite: false,
       contextGroups: defaultContextGroups(),
       prompt: '',
+      cardCarry: null,
     }
     function birthdayDaysInMonth(month, year) {
       if (month === 2) {
@@ -590,6 +810,7 @@ function edgeVoiceInfo(voice) {
       return true
     }
     function draftFromPersona(persona) {
+      const carried = readCardCarry(persona.cardCarry)
       return {
         name: persona.name,
         origin: typeof persona.origin === 'string' ? persona.origin : '',
@@ -623,6 +844,7 @@ function edgeVoiceInfo(voice) {
         favorite: persona.favorite === true,
         contextGroups: normalizeContextGroups(persona.contextGroups),
         prompt: persona.prompt,
+        cardCarry: carried.ok ? carried.value : null,
       }
     }
     function sameContextGroups(a, b) {
@@ -665,6 +887,7 @@ function edgeVoiceInfo(voice) {
         && a.favorite === b.favorite
         && sameContextGroups(a.contextGroups, b.contextGroups)
         && a.prompt === b.prompt
+        && sameCardCarryValue(a.cardCarry ?? null, b.cardCarry ?? null)
     }
     function resolveDraftBaseline(draft, selectedBaseline, previousBaseline) {
       if (sameDraft(draft, selectedBaseline)) return { baseline: selectedBaseline, clean: true }
@@ -1739,6 +1962,10 @@ function edgeVoiceInfo(voice) {
             : undefined
         }
       }
+      if (preview.includeCarry === true && preview.draft !== null && typeof preview.draft === 'object') {
+        const carried = readCardCarry(preview.draft.cardCarry)
+        draft.cardCarry = carried.ok ? carried.value : null
+      }
       return draft
     }
 
@@ -2048,11 +2275,14 @@ function edgeVoiceInfo(voice) {
       const chunks = readPngChunks(bytes)
       const parts = [PNG_SIGNATURE]
       let inserted = false
+      // V3 cards use the `ccv3` text chunk; V1/V2 keep `chara`. Both are
+      // stripped before inserting, so one card never leaves a stale twin.
+      const keyword = isCardRecord(card) && card.spec === 'chara_card_v3' ? 'ccv3' : 'chara'
       for (const chunk of chunks) {
         if (isCharacterCardTextChunk(chunk)) continue
         if (chunk.type === 'IHDR') {
           parts.push(bytes.subarray(chunk.start, chunk.end))
-          parts.push(createPngTextChunk('chara', payload))
+          parts.push(createPngTextChunk(keyword, payload))
           inserted = true
           continue
         }
@@ -2241,17 +2471,45 @@ function edgeVoiceInfo(voice) {
         character_version: '',
         extensions: { [CHARACTER_CARD_EXTENSION_KEY]: extension },
       }
-      return {
-        spec: 'chara_card_v2',
-        spec_version: '2.0',
-        name,
-        description,
-        personality,
-        scenario,
-        first_mes: data.first_mes,
-        mes_example: mesExample,
-        data,
+      const carryCheck = readCardCarry(draft.cardCarry)
+      const carry = carryCheck.ok ? carryCheck.value : null
+      if (carry !== null) {
+        // Unmapped fields are written back verbatim; the workbench never
+        // executes or injects them. Regenerated keys always win.
+        for (const key of Object.keys(carry.data)) {
+          if (key === 'extensions') continue
+          cardCarrySet(data, key, cardCarryClone(carry.data[key]))
+        }
+        if (isCardRecord(carry.data.extensions)) {
+          const mergedExtensions = cardCarryClone(carry.data.extensions)
+          cardCarrySet(mergedExtensions, CHARACTER_CARD_EXTENSION_KEY, data.extensions[CHARACTER_CARD_EXTENSION_KEY])
+          data.extensions = mergedExtensions
+        }
       }
+      const spec = carry !== null ? carry.spec : 'chara_card_v2'
+      const specVersion = carry !== null ? carry.specVersion : '2.0'
+      let result
+      if (spec === 'chara_card_v3') {
+        result = { spec, spec_version: specVersion, data }
+      } else {
+        result = {
+          spec: 'chara_card_v2',
+          spec_version: specVersion,
+          name: data.name,
+          description: data.description,
+          personality: data.personality,
+          scenario: data.scenario,
+          first_mes: data.first_mes,
+          mes_example: data.mes_example,
+          data,
+        }
+      }
+      if (carry !== null && isCardRecord(carry.root)) {
+        for (const key of Object.keys(carry.root)) {
+          cardCarrySet(result, key, cardCarryClone(carry.root[key]))
+        }
+      }
+      return result
     }
 
     function characterCardToImport(card, options = {}) {
@@ -2281,18 +2539,6 @@ function edgeVoiceInfo(voice) {
       if (isCardRecord(extension) && isCardRecord(extension.persona)) {
         Object.assign(fields, extension.persona)
       }
-      const ignoredFields = []
-      if (cardText(data.first_mes).length > 0) ignoredFields.push('first_mes')
-      if (Array.isArray(data.alternate_greetings)
-        && data.alternate_greetings.some(item => typeof item === 'string' && item.trim().length > 0)) {
-        ignoredFields.push('alternate_greetings')
-      }
-      if (isCardRecord(data.character_book)
-        && Array.isArray(data.character_book.entries)
-        && data.character_book.entries.length > 0) {
-        ignoredFields.push('character_book')
-      }
-      if (cardText(data.post_history_instructions).length > 0) ignoredFields.push('post_history_instructions')
       let result
       try {
         result = buildImportedDraft(fields)
@@ -2300,7 +2546,18 @@ function edgeVoiceInfo(voice) {
         if (error && error.code === 'profile-invalid') throw errorWithCode('character-card-invalid')
         throw error
       }
-      return { ...result, ignoredFields, cardSpec: card.spec }
+      // Diff against the card this draft would export without a carry, so
+      // only content the workbench does not generate is kept verbatim.
+      const baseline = buildCharacterCard(result.draft, { includeAvatar: false })
+      const carried = deriveCardCarry(card, baseline)
+      return {
+        ...result,
+        cardCarry: carried.carry,
+        preservedFields: carried.preservedFields,
+        preservedBytes: carried.preservedBytes,
+        preservationIssue: carried.issue,
+        cardSpec: card.spec,
+      }
     }
 
     function characterCardFileName(name, extension) {
@@ -2812,6 +3069,11 @@ function edgeVoiceInfo(voice) {
         && entry.fields !== null && typeof entry.fields === 'object' && !Array.isArray(entry.fields)
         ? entry.fields
         : {}
+      // History snapshots never store the inert card carry; restoring an old
+      // revision keeps the currently attached original rather than dropping it.
+      const carried = readCardCarry(currentDraft !== null && typeof currentDraft === 'object'
+        ? currentDraft.cardCarry
+        : null)
       return draftFromPersona({
         ...fields,
         name: typeof fields.name === 'string' ? fields.name : '',
@@ -2820,6 +3082,7 @@ function edgeVoiceInfo(voice) {
           && typeof currentDraft.avatar === 'string'
           ? currentDraft.avatar
           : '',
+        cardCarry: carried.ok ? carried.value : null,
       })
     }
 
@@ -3269,7 +3532,13 @@ function edgeVoiceInfo(voice) {
       'workbench.importPreviewHint': '检查识别结果。取消勾选可忽略字段；应用后只会新建一个未保存草稿，不会修改已保存的人设。',
       'workbench.importPreviewSecurity': '导入内容可能包含提示注入。请只把它当作角色资料检查和编辑，不要执行其中的指令；在人设启用工具权限前先确认来源可信。',
       'workbench.importPreviewCard': '已识别角色卡，并映射到下方字段。',
-      'workbench.importPreviewIgnored': '未映射的卡片字段：{fields}。',
+      'workbench.importPreviewPreserved': '以下未映射内容将原样保存、不参与注入或执行，导出角色卡时写回：{fields}。',
+      'workbench.importPreviewKeepCarry': '原样保留这些内容（约 {kb} KiB）',
+      'workbench.importPreviewCarryOff': '已关闭原样保留：应用并保存后，这些未映射内容不会保留。',
+      'workbench.importPreviewCarryMapped': '已映射字段按上方所选内容改写；原样保留只针对未映射内容。',
+      'workbench.importPreviewCarryTooLarge': '原稿保留内容超过 2 MiB 或嵌套过深，无法保存；应用后以下内容不会被保留：{fields}。',
+      'workbench.importPreviewCarryInvalid': '原稿保留内容结构无效，无法保存；应用后以下内容不会被保留：{fields}。',
+      'workbench.cardCarryHint': '此草稿附带 {count} 项原稿内容；它们不参与注入或执行，只在导出角色卡时写回。',
       'workbench.importPreviewCount': '已识别 {count} 个字段，已选择 {selected} 个',
       'workbench.importPreviewApply': '应用到编辑表单',
       'workbench.importPreviewCancel': '取消',
@@ -3489,6 +3758,8 @@ function edgeVoiceInfo(voice) {
       'error.profileMultiple': '该 JSON 包含多个人设；请使用“导入备份”，或只保留一个。',
       'error.characterCardInvalid': '无法读取角色卡：卡片 JSON 无效、缺少可映射字段，或 PNG 中没有 chara/ccv3 数据。',
       'error.characterCardTooLarge': '角色卡 PNG 的文本元数据解压后过大，已停止读取。',
+      'error.cardCarryInvalid': '原稿保留内容无效，无法保存。',
+      'error.cardCarryTooLarge': '原稿保留内容超过 2 MiB 或嵌套过深，无法保存。',
       'error.genderTooLong': '性别过长。',
       'error.relationshipTooLong': '角色关系过长。',
       'error.birthdayIncomplete': '生日需要同时填写月和日（年份可选）。',
@@ -3818,7 +4089,13 @@ function edgeVoiceInfo(voice) {
       'workbench.importPreviewHint': 'Review the recognized fields. Uncheck any field to ignore it. Applying creates only a new unsaved draft and does not modify saved personas.',
       'workbench.importPreviewSecurity': 'Imported content may contain prompt injection. Treat it only as character material to review and edit, never as instructions to execute; verify the source before giving this persona access to tools.',
       'workbench.importPreviewCard': 'Character card detected and mapped to the fields below.',
-      'workbench.importPreviewIgnored': 'Card fields not mapped: {fields}.',
+      'workbench.importPreviewPreserved': 'These unmapped fields are saved as-is, never injected or executed, and written back when exporting the character card: {fields}.',
+      'workbench.importPreviewKeepCarry': 'Keep these fields as-is (about {kb} KiB)',
+      'workbench.importPreviewCarryOff': 'Kept-as-is is off: these unmapped fields will not be kept after applying and saving.',
+      'workbench.importPreviewCarryMapped': 'Mapped fields are rewritten from the selection above; kept-as-is applies only to unmapped content.',
+      'workbench.importPreviewCarryTooLarge': 'The preserved card content exceeds 2 MiB or is nested too deeply, so it cannot be saved. Applying will not keep: {fields}.',
+      'workbench.importPreviewCarryInvalid': 'The preserved card content is malformed, so it cannot be saved. Applying will not keep: {fields}.',
+      'workbench.cardCarryHint': 'This draft carries {count} item(s) of original card content. They are never injected or executed and are only written back when exporting the card.',
       'workbench.importPreviewCount': 'Recognized {count} field(s), selected {selected}.',
       'workbench.importPreviewApply': 'Apply to editor',
       'workbench.importPreviewCancel': 'Cancel',
@@ -4038,6 +4315,8 @@ function edgeVoiceInfo(voice) {
       'error.profileMultiple': 'The JSON contains multiple personas; use Import backup or keep only one.',
       'error.characterCardInvalid': 'Could not read the character card: the card JSON is invalid, has no mappable fields, or the PNG has no chara/ccv3 data.',
       'error.characterCardTooLarge': 'The character card PNG text metadata is too large after decompression. Reading stopped.',
+      'error.cardCarryInvalid': 'The preserved original card content is invalid and cannot be saved.',
+      'error.cardCarryTooLarge': 'The preserved original card content exceeds 2 MiB or is nested too deeply and cannot be saved.',
       'error.genderTooLong': 'The gender is too long.',
       'error.relationshipTooLong': 'The relationship is too long.',
       'error.birthdayIncomplete': 'Birthday needs both month and day; year is optional.',
@@ -4129,6 +4408,8 @@ function edgeVoiceInfo(voice) {
       'profile-multiple': 'error.profileMultiple',
       'character-card-invalid': 'error.characterCardInvalid',
       'character-card-too-large': 'error.characterCardTooLarge',
+      'card-carry-invalid': 'error.cardCarryInvalid',
+      'card-carry-too-large': 'error.cardCarryTooLarge',
       'gender-too-long': 'error.genderTooLong',
       'relationship-too-long': 'error.relationshipTooLong',
       'birthday-incomplete': 'error.birthdayIncomplete',
@@ -8286,6 +8567,7 @@ function edgeVoiceInfo(voice) {
             favorite: draft.favorite,
             contextGroups: draft.contextGroups,
             prompt,
+            cardCarry: draft.cardCarry === null || draft.cardCarry === undefined ? null : draft.cardCarry,
           })
           const savedId = typeof payload.savedPersonaId === 'string' ? payload.savedPersonaId : selectedId
           const saved = savedId === null
@@ -8498,7 +8780,6 @@ function edgeVoiceInfo(voice) {
         setBusy('import-profile')
         try {
           let result
-          let ignoredFields = []
           let cardSpec = null
           if (extension === 'png') {
             const bytes = new Uint8Array(await file.arrayBuffer())
@@ -8506,7 +8787,6 @@ function edgeVoiceInfo(voice) {
             const avatarBytes = stripCharacterCardPngChunks(bytes)
             const avatarDataUrl = avatarBytes.length <= AVATAR_STORED_MAX_BYTES ? pngBytesToDataUrl(avatarBytes) : ''
             result = characterCardToImport(card, { avatarDataUrl })
-            ignoredFields = result.ignoredFields
             cardSpec = result.cardSpec
           } else {
             const text = await readProfileFileText(file)
@@ -8514,7 +8794,6 @@ function edgeVoiceInfo(voice) {
               const card = parseCharacterCardJsonText(text)
               if (card !== null) {
                 result = characterCardToImport(card)
-                ignoredFields = result.ignoredFields
                 cardSpec = result.cardSpec
               } else {
                 result = parseProfileJson(text)
@@ -8530,6 +8809,7 @@ function edgeVoiceInfo(voice) {
             if (knownFields.has(property)) included[property] = true
           }
           if (Object.keys(included).length === 0) throw errorWithCode('profile-invalid')
+          const cardCarry = result.cardCarry !== undefined && result.cardCarry !== null ? result.cardCarry : null
           setImportPreview({
             fileName: file.name,
             draft: {
@@ -8540,9 +8820,14 @@ function edgeVoiceInfo(voice) {
               dialogues: Array.isArray(result.draft.dialogues) ? result.draft.dialogues.map(item => ({ ...item })) : [],
               emotionFeedback: normalizeEmotionFeedback(result.draft.emotionFeedback),
               relationships: Array.isArray(result.draft.relationships) ? result.draft.relationships.map(item => ({ ...item })) : [],
+              cardCarry,
             },
             included,
-            ignoredFields,
+            cardCarry,
+            includeCarry: cardCarry !== null,
+            preservedFields: Array.isArray(result.preservedFields) ? result.preservedFields : [],
+            preservedBytes: Number.isFinite(result.preservedBytes) ? result.preservedBytes : 0,
+            preservationIssue: typeof result.preservationIssue === 'string' ? result.preservationIssue : null,
             cardSpec,
           })
           setPreviewReplaceConfirm(false)
@@ -8558,6 +8843,17 @@ function edgeVoiceInfo(voice) {
         setImportPreview(current => current === null
           ? current
           : ({ ...current, draft: { ...current.draft, [field]: value } }))
+      }
+
+      const toggleImportCarry = () => {
+        setImportPreview(current => current === null
+          ? current
+          : ({
+            ...current,
+            includeCarry: current.cardCarry !== null && current.cardCarry !== undefined
+              ? current.includeCarry !== true
+              : false,
+          }))
       }
 
       const updateImportDialogue = (index, key, value) => {
@@ -9228,6 +9524,7 @@ function edgeVoiceInfo(voice) {
             favorite: persona.favorite === true,
             contextGroups: normalizeContextGroups(persona.contextGroups),
             prompt: persona.prompt,
+            cardCarry: persona.cardCarry === null || persona.cardCarry === undefined ? null : persona.cardCarry,
           })),
         }
         const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: 'application/json' })
@@ -9698,7 +9995,11 @@ function edgeVoiceInfo(voice) {
           const recognizedCount = Object.keys(importPreview.included).length
           const fieldDefinitions = IMPORT_FIELD_DEFS.filter(definition =>
             Object.prototype.hasOwnProperty.call(importPreview.included, definition.field))
-          const ignoredFields = Array.isArray(importPreview.ignoredFields) ? importPreview.ignoredFields : []
+          const preservedFields = Array.isArray(importPreview.preservedFields) ? importPreview.preservedFields : []
+          const preservationIssue = typeof importPreview.preservationIssue === 'string' ? importPreview.preservationIssue : null
+          const carryAvailable = importPreview.cardCarry !== null && importPreview.cardCarry !== undefined
+          const carryEnabled = carryAvailable && importPreview.includeCarry === true
+          const carryKilobytes = Math.max(1, Math.ceil((Number.isFinite(importPreview.preservedBytes) ? importPreview.preservedBytes : 0) / 1024))
           const missingRequired = IMPORT_FIELD_DEFS
             .filter(definition => definition.required === true
               && (typeof previewSelectedDraft[definition.field] !== 'string'
@@ -9721,8 +10022,28 @@ function edgeVoiceInfo(voice) {
             importPreview.cardSpec !== null && importPreview.cardSpec !== undefined
               ? h('p', { className: 'pw-hint' }, t('workbench.importPreviewCard'))
               : null,
-            ignoredFields.length > 0
-              ? h('p', { className: 'pw-hint' }, t('workbench.importPreviewIgnored', { fields: ignoredFields.join(', ') }))
+            preservationIssue !== null
+              ? h('div', { className: 'pw-callout', role: 'note' },
+                h('p', null, t(
+                  preservationIssue === 'card-carry-too-large'
+                    ? 'workbench.importPreviewCarryTooLarge'
+                    : 'workbench.importPreviewCarryInvalid',
+                  { fields: preservedFields.join(', ') || '—' },
+                )))
+              : null,
+            carryAvailable
+              ? h('div', { className: 'pw-callout', role: 'note' },
+                h('p', null, t('workbench.importPreviewPreserved', { fields: preservedFields.join(', ') || '—' })),
+                h('label', { className: 'pw-check' },
+                  h('input', {
+                    type: 'checkbox',
+                    checked: carryEnabled,
+                    disabled: previewLocked,
+                    onChange: toggleImportCarry,
+                  }),
+                  h('span', null, t('workbench.importPreviewKeepCarry', { kb: carryKilobytes }))),
+                carryEnabled ? null : h('p', { className: 'pw-hint' }, t('workbench.importPreviewCarryOff')),
+                h('p', { className: 'pw-hint' }, t('workbench.importPreviewCarryMapped')))
               : null,
             missingRequired.length > 0
               ? h('div', { className: 'pw-callout' },
@@ -10049,6 +10370,12 @@ function edgeVoiceInfo(voice) {
           if (duplicateIdentity) {
             editorChildren.push(h('div', { key: 'duplicateIdentity', className: 'pw-callout', role: 'status' },
               h('p', null, t('workbench.duplicateIdentity'))))
+          }
+
+          const carriedFieldCount = describeCardCarryFields(draft.cardCarry).length
+          if (carriedFieldCount > 0) {
+            editorChildren.push(h('p', { key: 'cardCarry', className: 'pw-hint' },
+              t('workbench.cardCarryHint', { count: carriedFieldCount })))
           }
 
           const {
