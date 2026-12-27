@@ -6,7 +6,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.14.0 (2026-12-27) three independently switchable components**: the plugin page lists Persona workbench, AI assistance and Voice; AI import, assist and audition, and voice previews and read-aloud can be disabled separately. Core personas, data and UI stay unchanged.
+> **v2.15.0 (2026-12-27) plugin-detail shortcut**: the plugin page now has a read-only shortcut that opens the existing Persona workbench; no new settings page, configuration, storage or components, and the three switchable components are unchanged.
 >
 > Backup format v13 · Character card extension v4 · Keep the 10 most recent snapshots
 
@@ -29,6 +29,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 - **Kept-as-is originals (never executed)**: Unmapped card fields and third-party extensions stay with the persona and are written back on export; they never enter context, rehearsal, AI calls, or read-aloud.
 - **Read-only persona bridge**: The version 1 `personaWorkbench` Host service gives sibling plugins saved summaries, rendered context, a display avatar, and the selected session's read-aloud voice; no drafts or writes.
 - **Three switchable components**: the plugin page lists **Persona workbench** (storage, selection, context, bridge), **AI assistance** (import, assist, audition) and **Voice** (voices, previews, read-aloud); AI or voice can be off while personas still work.
+- **Plugin-detail shortcut**: Open the existing workbench from the persona-workbench plugin page; no settings page, configuration or second editor.
 
 ## Quick start
 
@@ -39,6 +40,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 | Entry point | Purpose |
 |:------------|:--------|
+| **Open persona workbench** (plugin page) | Return to the existing workbench without changing the session, persona or draft |
 | **One-click AI import** (title bar) | Paste material or add multiple files and fill a new draft with the default model |
 | **Import profile** (title bar) | Import JSON, Markdown, TXT, or a character card, preview field by field, then apply |
 | **AI assist** (top right of the editor) | Fill empty fields, or generate or rewrite chosen fields |

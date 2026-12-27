@@ -3341,6 +3341,10 @@ function edgeVoiceInfo(voice) {
     const zh = {
       'panel.title': '角色人设',
       'workbench.title': '角色人设工作台',
+      'workbench.detailTitle': '角色人设工作台',
+      'workbench.detailDescription': '在侧栏中维护人设，并在聊天输入框上方为当前会话选择角色。',
+      'workbench.detailOpen': '打开角色人设工作台',
+      'workbench.detailUnavailable': '当前无法打开工作台，请确认插件已启用后重试。',
       'language.label': '语言',
       'language.menu': '界面语言',
       'workbench.subtitle': '在这里创建和维护可复用的角色人设。打开会话后，在聊天输入框上方的快速工具栏中选择一个人设；每个会话同一时间只应用一个人设，修改人设后使用它的会话会在下一步同步更新。人设作为动态上下文注入，上下文压缩后会自动重新生效。',
@@ -3946,6 +3950,10 @@ function edgeVoiceInfo(voice) {
     const en = {
       'panel.title': 'Personas',
       'workbench.title': 'Persona workbench',
+      'workbench.detailTitle': 'Persona workbench',
+      'workbench.detailDescription': 'Maintain personas in the sidebar and choose one for the current session above the chat input.',
+      'workbench.detailOpen': 'Open persona workbench',
+      'workbench.detailUnavailable': 'The workbench cannot be opened right now. Check that the plugin is enabled and try again.',
       'language.label': 'Language',
       'language.menu': 'Interface language',
       'workbench.subtitle': 'Create and maintain reusable personas here. In a session, pick one from the quick toolbar above the chat input. Each session applies at most one persona at a time, and editing a persona updates every session using it at its next step. The persona enters the context dynamically and becomes active again after context compaction.',
@@ -6992,6 +7000,13 @@ function edgeVoiceInfo(voice) {
 .pw-btnPrimary:hover:not(:disabled) { background:var(--dsw-alias-button-primary-hover, var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary))); opacity:.9; }
 .pw-btnDanger { border-color:var(--dsw-alias-state-error-primary); color:var(--dsw-alias-state-error-primary); }
 .pw-btn:focus-visible, .pw-row:focus-visible, .pw-link:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.pw-detailEntry { display:flex; flex-direction:column; gap:12px; padding:14px 16px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-1); }
+.pw-detailEntryMain { display:flex; align-items:flex-start; gap:10px; min-width:0; }
+.pw-detailEntryIcon { display:inline-flex; align-items:center; justify-content:center; flex:none; width:34px; height:34px; border-radius:9px; color:var(--dsw-alias-brand-primary); background:var(--dsw-alias-bg-layer-2); }
+.pw-detailEntryCopy { min-width:0; }
+.pw-detailEntryTitle { margin:0; color:var(--dsw-alias-label-primary); font-size:14px; line-height:20px; font-weight:600; }
+.pw-detailEntryHint { margin:3px 0 0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-detailEntryActions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .pw-alert, .pw-notice { padding:8px 10px; border-radius:8px; font-size:12px; line-height:18px; overflow-wrap:anywhere; }
 .pw-alert { border:1px solid var(--dsw-alias-state-error-primary); color:var(--dsw-alias-state-error-primary); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); }
 .pw-notice { border:1px solid var(--dsw-alias-state-success-primary); color:var(--dsw-alias-state-success-primary); background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); }
@@ -12523,6 +12538,71 @@ function edgeVoiceInfo(voice) {
           : null)
     }
 
+    const PLUGIN_PACKAGE_NAME = '@feverZHONG/dsh-plugin-persona-workbench'
+    const PLUGIN_DETAIL_SECTION_ID = 'persona-workbench.open'
+
+    /**
+     * The shortcut belongs only to this bundle's own detail page, and only when
+     * the core row that registers the workbench panel is running.
+     */
+    function canShowPluginDetailEntry(subject) {
+      if (subject === null || typeof subject !== 'object' || subject.kind !== 'bundle') return false
+      const pkg = subject.pkg
+      if (pkg === null || typeof pkg !== 'object' || pkg.name !== PLUGIN_PACKAGE_NAME) return false
+      return Array.isArray(pkg.rows) && pkg.rows.some(row =>
+        row !== null && typeof row === 'object'
+        && row.rowId === PANEL_ID
+        && row.enabled === true)
+    }
+
+    /** Select the workbench's existing main panel without changing the Session. */
+    function openPersonaWorkbenchPanel(layout) {
+      if (layout === null || typeof layout !== 'object' || typeof layout.selectPanel !== 'function') return false
+      try {
+        layout.selectPanel(PANEL_ID)
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    function PersonaPluginDetailEntry(props) {
+      const { t, subject, openWorkbench } = props
+      const [openFailed, setOpenFailed] = useState(false)
+      if (!canShowPluginDetailEntry(subject)) return null
+      const open = () => {
+        let opened = false
+        try {
+          opened = typeof openWorkbench === 'function' && openWorkbench() === true
+        } catch {
+          opened = false
+        }
+        setOpenFailed(!opened)
+      }
+      return h('section', {
+        className: 'pw-detailEntry',
+        'aria-labelledby': 'persona-workbench-detail-entry-title',
+      },
+      h('div', { className: 'pw-detailEntryMain' },
+        h('span', { className: 'pw-detailEntryIcon', 'aria-hidden': true }, h(PersonaGlyph, { size: 20 })),
+        h('div', { className: 'pw-detailEntryCopy' },
+          h('h2', {
+            id: 'persona-workbench-detail-entry-title',
+            className: 'pw-detailEntryTitle',
+          }, t('workbench.detailTitle')),
+          h('p', { className: 'pw-detailEntryHint' }, t('workbench.detailDescription')),
+        ),
+      ),
+      h('div', { className: 'pw-detailEntryActions' },
+        h('button', {
+          type: 'button',
+          className: 'pw-btn pw-btnPrimary',
+          onClick: open,
+        }, t('workbench.detailOpen')),
+      ),
+      openFailed ? h('p', { className: 'pw-alert', role: 'alert' }, t('workbench.detailUnavailable')) : null)
+    }
+
     function apply(ctx) {
       const store = createWorkbenchStore()
       void store.load()
@@ -12608,6 +12688,16 @@ function edgeVoiceInfo(voice) {
           setLocale: id => ctx.locale.setLocale(id),
         }),
       }, PersonaWorkbenchPage))
+
+      ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
+        name: 'plugins.detail.section',
+        id: PLUGIN_DETAIL_SECTION_ID,
+        order: 80,
+        locale: NS,
+        inject: () => ({
+          openWorkbench: () => openPersonaWorkbenchPanel(ctx.layout),
+        }),
+      }, PersonaPluginDetailEntry))
 
       ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
         name: 'conversation.input.dock',
@@ -12769,6 +12859,10 @@ function edgeVoiceInfo(voice) {
         AiImportPanel,
         AiAssistPanel,
         PersonaEditorPanel,
+        canShowPluginDetailEntry,
+        openPersonaWorkbenchPanel,
+        PersonaPluginDetailEntry,
+        PLUGIN_DETAIL_SECTION_ID,
       },
     }
   },

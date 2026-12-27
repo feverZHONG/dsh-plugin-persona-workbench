@@ -84,6 +84,16 @@
         }),
       }, PersonaWorkbenchPage))
 
+      ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
+        name: 'plugins.detail.section',
+        id: PLUGIN_DETAIL_SECTION_ID,
+        order: 80,
+        locale: NS,
+        inject: () => ({
+          openWorkbench: () => openPersonaWorkbenchPanel(ctx.layout),
+        }),
+      }, PersonaPluginDetailEntry))
+
       ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
         name: 'conversation.input.dock',
         id: 'persona-workbench',
@@ -244,6 +254,10 @@
         AiImportPanel,
         AiAssistPanel,
         PersonaEditorPanel,
+        canShowPluginDetailEntry,
+        openPersonaWorkbenchPanel,
+        PersonaPluginDetailEntry,
+        PLUGIN_DETAIL_SECTION_ID,
       },
     }
   },

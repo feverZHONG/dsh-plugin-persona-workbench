@@ -1,6 +1,10 @@
     const zh = {
       'panel.title': '角色人设',
       'workbench.title': '角色人设工作台',
+      'workbench.detailTitle': '角色人设工作台',
+      'workbench.detailDescription': '在侧栏中维护人设，并在聊天输入框上方为当前会话选择角色。',
+      'workbench.detailOpen': '打开角色人设工作台',
+      'workbench.detailUnavailable': '当前无法打开工作台，请确认插件已启用后重试。',
       'language.label': '语言',
       'language.menu': '界面语言',
       'workbench.subtitle': '在这里创建和维护可复用的角色人设。打开会话后，在聊天输入框上方的快速工具栏中选择一个人设；每个会话同一时间只应用一个人设，修改人设后使用它的会话会在下一步同步更新。人设作为动态上下文注入，上下文压缩后会自动重新生效。',
@@ -606,6 +610,10 @@
     const en = {
       'panel.title': 'Personas',
       'workbench.title': 'Persona workbench',
+      'workbench.detailTitle': 'Persona workbench',
+      'workbench.detailDescription': 'Maintain personas in the sidebar and choose one for the current session above the chat input.',
+      'workbench.detailOpen': 'Open persona workbench',
+      'workbench.detailUnavailable': 'The workbench cannot be opened right now. Check that the plugin is enabled and try again.',
       'language.label': 'Language',
       'language.menu': 'Interface language',
       'workbench.subtitle': 'Create and maintain reusable personas here. In a session, pick one from the quick toolbar above the chat input. Each session applies at most one persona at a time, and editing a persona updates every session using it at its next step. The persona enters the context dynamically and becomes active again after context compaction.',

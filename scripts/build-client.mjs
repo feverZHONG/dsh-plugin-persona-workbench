@@ -43,6 +43,7 @@ const SECTIONS = [
   'persona-list.js',
   'persona-editor-panel.js',
   'page.js',
+  'plugin-detail-entry.js',
   'apply.js',
 ]
 

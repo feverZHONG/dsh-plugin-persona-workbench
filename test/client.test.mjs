@@ -143,6 +143,10 @@ const {
   AiImportPanel,
   AiAssistPanel,
   PersonaEditorPanel,
+  canShowPluginDetailEntry,
+  openPersonaWorkbenchPanel,
+  PersonaPluginDetailEntry,
+  PLUGIN_DETAIL_SECTION_ID,
   normalizeAiModelRef,
   readAiModelPreference,
   writeAiModelPreference,
@@ -3351,6 +3355,84 @@ const renderedText = (node) => {
   button(leaveNodes, t('workbench.leaveDiscard')).props.onClick()
   button(leaveNodes, t('workbench.leaveStay')).props.onClick()
   assert.deepEqual(calls.slice(-2), [['apply-leave'], ['clear-leave']])
+}
+
+// v2.15.0: the bundle detail shortcut opens the existing workbench only while
+// its core row is running. It is not a configuration form or a settings section.
+{
+  const packageName = '@feverZHONG/dsh-plugin-persona-workbench'
+  const rows = [
+    { rowId: 'persona-workbench', moduleName: packageName, enabled: true },
+    { rowId: 'persona-workbench-ai', moduleName: `${packageName}/ai`, enabled: true },
+    { rowId: 'persona-workbench-voice', moduleName: `${packageName}/voice`, enabled: true },
+  ]
+  const bundle = {
+    kind: 'bundle',
+    pkg: {
+      name: packageName,
+      installed: true,
+      official: false,
+      enabled: true,
+      rows,
+    },
+  }
+  const withoutCore = {
+    ...bundle,
+    pkg: { ...bundle.pkg, rows: rows.map(row => row.rowId === 'persona-workbench' ? { ...row, enabled: false } : row) },
+  }
+
+  assert.equal(PLUGIN_DETAIL_SECTION_ID, 'persona-workbench.open')
+  assert.match(clientSource, /name: 'plugins\.detail\.section'/)
+  assert.doesNotMatch(clientSource, /name: 'plugins\.bundle\.config'/)
+  assert.doesNotMatch(clientSource, /name: 'settings\.section'/)
+  assert.equal(canShowPluginDetailEntry(bundle), true)
+  assert.equal(canShowPluginDetailEntry({ kind: 'row', pkg: bundle.pkg, row: rows[1] }), false)
+  assert.equal(canShowPluginDetailEntry({ kind: 'item', id: 'persona-workbench' }), false)
+  assert.equal(canShowPluginDetailEntry({ ...bundle, pkg: { ...bundle.pkg, name: '@example/other' } }), false)
+  assert.equal(canShowPluginDetailEntry({ ...bundle, pkg: { ...bundle.pkg, rows: undefined } }), false)
+  assert.equal(canShowPluginDetailEntry({ ...bundle, pkg: { ...bundle.pkg, rows: rows.slice(1) } }), false)
+  assert.equal(canShowPluginDetailEntry(withoutCore), false)
+  assert.equal(canShowPluginDetailEntry(null), false)
+
+  const selected = []
+  assert.equal(openPersonaWorkbenchPanel({ selectPanel: id => selected.push(id) }), true)
+  assert.deepEqual(selected, ['persona-workbench'])
+  assert.equal(openPersonaWorkbenchPanel(null), false)
+  assert.equal(openPersonaWorkbenchPanel({}), false)
+  assert.equal(openPersonaWorkbenchPanel({ selectPanel() { throw new Error('panel is not registered') } }), false)
+
+  const t = (key, values = {}) => {
+    let text = locales.zh[key] ?? key
+    for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{${name}}`, String(value))
+    return text
+  }
+  const tree = PersonaPluginDetailEntry({
+    t,
+    subject: bundle,
+    openWorkbench: () => openPersonaWorkbenchPanel({ selectPanel: id => selected.push(id) }),
+  })
+  const nodes = walkRenderedTree(tree)
+  assert.equal(nodes.find(node => node.type === 'h2' && node.children.includes(t('workbench.detailTitle'))) !== undefined, true)
+  assert.equal(nodes.find(node => node.type === 'p' && node.children.includes(t('workbench.detailDescription'))) !== undefined, true)
+  const openButton = nodes.find(node => node.type === 'button' && node.children.includes(t('workbench.detailOpen')))
+  assert.ok(openButton)
+  assert.equal(openButton.props.type, 'button')
+  assert.equal(openButton.props.className, 'pw-btn pw-btnPrimary')
+  openButton.props.onClick()
+  assert.deepEqual(selected, ['persona-workbench', 'persona-workbench'])
+  assert.equal(PersonaPluginDetailEntry({ t, subject: withoutCore, openWorkbench: () => true }), null)
+  assert.equal(PersonaPluginDetailEntry({ t, subject: { kind: 'item', id: 'persona-workbench' }, openWorkbench: () => true }), null)
+
+  const failingTree = PersonaPluginDetailEntry({
+    t,
+    subject: bundle,
+    openWorkbench: () => openPersonaWorkbenchPanel({ selectPanel() { throw new Error('panel is not registered') } }),
+  })
+  const failingButton = walkRenderedTree(failingTree).find(node => node.type === 'button' && node.children.includes(t('workbench.detailOpen')))
+  assert.doesNotThrow(() => failingButton.props.onClick())
+  assert.equal(locales.en['workbench.detailOpen'], 'Open persona workbench')
+  assert.match(locales.zh['workbench.detailUnavailable'], /无法打开工作台/)
+  assert.match(locales.en['workbench.detailUnavailable'], /cannot be opened/)
 }
 
 console.log('client tests passed')
