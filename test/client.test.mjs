@@ -137,6 +137,12 @@ const {
   addCompareTally,
   compareMessagePayload,
   AuditionPanel,
+  PersonaHeader,
+  PersonaListPane,
+  ImportPreviewPanel,
+  AiImportPanel,
+  AiAssistPanel,
+  PersonaEditorPanel,
   normalizeAiModelRef,
   readAiModelPreference,
   writeAiModelPreference,
@@ -2813,6 +2819,538 @@ function auditionResponse(raw) {
   assert.equal(failed.notice, 'workbench.auditionStopped')
   assert.equal(failed.tally.rounds, 0)
   assert.equal(failed.prompt, 'Same question')
+}
+
+const walkRenderedTree = (node, out = []) => {
+  if (Array.isArray(node)) { for (const item of node) walkRenderedTree(item, out); return out }
+  if (node === null || typeof node !== 'object') return out
+  out.push(node)
+  if (node.children !== undefined) walkRenderedTree(node.children, out)
+  return out
+}
+
+const renderedText = (node) => {
+  if (node === null || node === undefined) return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(renderedText).join(' ')
+  return renderedText(node.children)
+}
+
+// The header toolbar keeps the same controls, labels and disabled states.
+{
+  const t = (key, values = {}) => {
+    let text = locales.zh[key] ?? key
+    for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{${name}}`, String(value))
+    return text
+  }
+  const calls = []
+  const refs = {
+    aiTriggerRef: { current: null },
+    profileInputRef: { current: { click: () => calls.push(['profile-click']) } },
+    fileInputRef: { current: { click: () => calls.push(['json-click']) } },
+  }
+  const actions = {
+    onTemplate: id => calls.push(['template', id]),
+    onAiImport: () => calls.push(['ai-import']),
+    onTemplateDownload: () => calls.push(['template-download']),
+    onProfileFile: () => calls.push(['profile-file']),
+    onJsonImport: () => calls.push(['json-import']),
+    onExportJson: () => calls.push(['export']),
+    onNew: () => calls.push(['new']),
+    onChangeLocale: id => calls.push(['locale', id]),
+  }
+  const tree = PersonaHeader({
+    t,
+    localeActive: 'zh',
+    headerDisabled: false,
+    creating: true,
+    busy: null,
+    personaCount: 0,
+    refs,
+    actions,
+  })
+  const nodes = walkRenderedTree(tree)
+  const button = label => nodes.find(node => node.type === 'button' && node.children.includes(label))
+  const template = nodes.find(node => node.type === 'select' && node.props['aria-label'] === t('workbench.templatePick'))
+  assert.ok(template)
+  assert.equal(button(t('workbench.new')).props.disabled, true)
+  assert.equal(button(t('workbench.export')).props.disabled, true)
+  assert.equal(template.props.disabled, false)
+  assert.equal(nodes.find(node => node.props.ref === refs.aiTriggerRef).props.title, t('workbench.aiImportTitle'))
+  const files = nodes.filter(node => node.type === 'input' && node.props.type === 'file')
+  assert.equal(files.length, 2)
+  assert.match(files[0].props.accept, /image\/png/)
+  assert.match(files[1].props.accept, /\.json/)
+  template.props.onChange({ target: { value: 'template-id' } })
+  button(t('workbench.aiImport')).props.onClick()
+  button(t('workbench.importProfile')).props.onClick()
+  button(t('workbench.jsonTemplate')).props.onClick()
+  button(t('workbench.import')).props.onClick()
+  button(t('workbench.new')).props.onClick()
+  assert.deepEqual(calls, [
+    ['template', 'template-id'],
+    ['ai-import'],
+    ['profile-click'],
+    ['template-download'],
+    ['json-click'],
+    ['new'],
+  ])
+}
+
+// The persona list keeps its counts, empty states, selection and callbacks.
+{
+  const t = (key, values = {}) => {
+    let text = locales.zh[key] ?? key
+    for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{${name}}`, String(value))
+    return text
+  }
+  const persona = {
+    id: 'one',
+    name: 'Mira',
+    origin: 'Archive',
+    identity: 'Archivist',
+    background: '',
+    prompt: 'Prompt',
+    favorite: true,
+    tags: ['a', 'b', 'c', 'd'],
+    avatar: '',
+  }
+  const usage = new Map([['one', 2]])
+  const calls = []
+  const actions = {
+    onSelect: id => calls.push(['select', id]),
+    onQueryChange: value => calls.push(['query', value]),
+    onFavoritesChange: value => calls.push(['favorites', value]),
+  }
+  const tree = PersonaListPane({
+    t,
+    personas: [persona],
+    filteredPersonas: [persona],
+    query: '',
+    favoritesOnly: false,
+    usage,
+    selectedId: 'one',
+    creating: false,
+    rowDisabled: false,
+    actions,
+  })
+  const nodes = walkRenderedTree(tree)
+  const row = nodes.find(node => node.type === 'button' && node.props.className === 'pw-row pw-rowActive')
+  assert.ok(row)
+  assert.equal(row.props['aria-pressed'], true)
+  assert.equal(row.props.disabled, false)
+  const rowText = renderedText(row)
+  assert.ok(rowText.includes('Archivist'))
+  assert.ok(rowText.includes(t('workbench.usage', { count: 2 })))
+  assert.ok(rowText.includes('a · b · c …'))
+  row.props.onClick()
+  const search = nodes.find(node => node.type === 'input' && node.props.type === 'search')
+  search.props.onChange({ target: { value: 'mira' } })
+  const favorite = nodes.find(node => node.type === 'input' && node.props.type === 'checkbox')
+  favorite.props.onChange({ target: { checked: true } })
+  assert.deepEqual(calls, [['select', 'one'], ['query', 'mira'], ['favorites', true]])
+  assert.ok(nodes.some(node => typeof node.children?.find === 'function' && node.children.includes(t('workbench.listCount', { count: 1 }))))
+
+  const disabledTree = PersonaListPane({
+    t, personas: [persona], filteredPersonas: [], query: 'zzz', favoritesOnly: false, usage,
+    selectedId: null, creating: false, rowDisabled: true, actions,
+  })
+  const disabledNodes = walkRenderedTree(disabledTree)
+  assert.ok(renderedText(disabledNodes.find(node => node.type === 'div' && node.props.className === 'pw-empty')).includes(t('workbench.noMatchTitle')))
+  assert.ok(disabledNodes.some(node => typeof node.children?.find === 'function'
+    && node.children.includes(t('workbench.listCountFiltered', { shown: 0, total: 1 }))))
+  assert.equal(disabledNodes.find(node => node.type === 'input' && node.props.type === 'search').props.value, 'zzz')
+
+  const emptyNodes = walkRenderedTree(PersonaListPane({
+    t, personas: [], filteredPersonas: [], query: '', favoritesOnly: false, usage,
+    selectedId: null, creating: false, rowDisabled: false, actions,
+  }))
+  assert.ok(renderedText(emptyNodes.find(node => node.type === 'div' && node.props.className === 'pw-empty')).includes(t('workbench.emptyTitle')))
+  assert.equal(emptyNodes.some(node => node.type === 'input' && node.props.type === 'search'), false)
+}
+
+// Import preview keeps counts, required-field warnings, carry toggle and actions.
+{
+  const t = (key, values = {}) => {
+    let text = locales.zh[key] ?? key
+    for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{${name}}`, String(value))
+    return text
+  }
+  const calls = []
+  const actions = {
+    onToggleCarry: () => calls.push(['toggle-carry']),
+    onUpdateField: field => calls.push(['update-field', field]),
+    onToggleField: field => calls.push(['toggle-field', field]),
+    onUpdateDialogue: () => calls.push(['update-dialogue']),
+    onAddDialogue: () => calls.push(['add-dialogue']),
+    onRemoveDialogue: () => calls.push(['remove-dialogue']),
+    onApply: () => calls.push(['apply']),
+    onCancel: () => calls.push(['cancel']),
+    onConfirmReplace: () => calls.push(['confirm-replace']),
+    onBackFromReplace: () => calls.push(['back-from-replace']),
+  }
+  const preview = {
+    fileName: 'profile.md',
+    draft: { name: 'Mira', origin: 'Archive', userAddress: '', prompt: '' },
+    included: { name: true, origin: true },
+    cardCarry: { keep: 'me' },
+    includeCarry: false,
+    preservedFields: ['first_mes'],
+    preservedBytes: 2048,
+    preservationIssue: null,
+    cardSpec: null,
+  }
+  const tree = ImportPreviewPanel({ t, preview, replaceConfirm: false, busy: null, pending: 0, actions })
+  const nodes = walkRenderedTree(tree)
+  const button = label => nodes.find(node => node.type === 'button' && node.children.includes(label))
+  const text = renderedText(tree)
+  assert.ok(text.includes(t('workbench.importPreviewCount', { count: 2, selected: 2 })))
+  assert.ok(text.includes(t('workbench.importPreviewKeepCarry', { kb: 2 })))
+  assert.ok(text.includes(t('workbench.userAddressLabel')))
+  assert.ok(text.includes(t('workbench.promptLabel')))
+  const carry = nodes.find(node => node.type === 'input' && node.props.type === 'checkbox')
+  assert.equal(carry.props.checked, false)
+  carry.props.onChange()
+  button(t('workbench.importPreviewApply')).props.onClick()
+  button(t('workbench.importPreviewCancel')).props.onClick()
+  assert.deepEqual(calls, [['toggle-carry'], ['apply'], ['cancel']])
+
+  const locked = ImportPreviewPanel({
+    t,
+    preview: { ...preview, included: { name: false } },
+    replaceConfirm: false,
+    busy: null,
+    pending: 3,
+    actions,
+  })
+  const lockedNodes = walkRenderedTree(locked)
+  assert.equal(lockedNodes.find(node => node.type === 'button' && node.children.includes(t('workbench.importPreviewApply'))).props.disabled, true)
+
+  const replacing = ImportPreviewPanel({
+    t, preview, replaceConfirm: true, busy: null, pending: 0, actions,
+  })
+  const replaceNodes = walkRenderedTree(replacing)
+  const replaceButton = label => replaceNodes.find(node => node.type === 'button' && node.children.includes(label))
+  assert.equal(replaceButton(t('workbench.importPreviewApply')), undefined)
+  replaceButton(t('workbench.importPreviewReplace')).props.onClick()
+  replaceButton(t('workbench.importPreviewBack')).props.onClick()
+  assert.deepEqual(calls.slice(-2), [['confirm-replace'], ['back-from-replace']])
+}
+
+// AI import keeps its source/streaming/pending controls, Escape order and callbacks.
+{
+  const t = (key, values = {}) => {
+    let text = locales.zh[key] ?? key
+    for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{${name}}`, String(value))
+    return text
+  }
+  const calls = []
+  const refs = {
+    triggerRef: { current: null },
+    sourceRef: { current: null },
+    confirmRef: { current: null },
+    stopRef: { current: null },
+    fileInputRef: { current: { click: () => calls.push(['file-click']) } },
+  }
+  const actions = {
+    onChooseModel: value => calls.push(['model', value]),
+    onStart: () => calls.push(['start']),
+    onStop: () => calls.push(['stop']),
+    onCancel: () => calls.push(['cancel']),
+    onReturnToSource: () => calls.push(['return']),
+    onHandleFiles: () => calls.push(['files']),
+    onConfirmReplace: () => calls.push(['confirm']),
+    onThinkingToggle: open => calls.push(['thinking', open]),
+    onUpdateSource: value => calls.push(['source', value]),
+  }
+  const model = { catalog: normalizeAiModelCatalog(null), status: 'loading', choice: null }
+  const baseState = {
+    source: 'hello', error: null, pending: null, progress: null, startedAt: null,
+    display: emptyAiDisplay(), incomplete: false, thinkingOpen: false,
+  }
+  const props = {
+    t, state: baseState, filesBusy: false, filesFeedback: null, busy: null, pending: 0,
+    dirty: false, model, refs, actions,
+  }
+  const nodesFor = tree => walkRenderedTree(tree)
+  const button = (nodes, label) => nodes.find(node => node.type === 'button' && node.children.includes(label))
+  const nodes = nodesFor(AiImportPanel(props))
+  assert.equal(button(nodes, t('workbench.aiImportStart')).props.disabled, false)
+  button(nodes, t('workbench.aiImportPickFiles')).props.onClick()
+  button(nodes, t('workbench.aiImportStart')).props.onClick()
+  button(nodes, t('workbench.cancel')).props.onClick()
+  assert.deepEqual(calls.slice(0, 3), [['file-click'], ['start'], ['cancel']])
+  const textarea = nodes.find(node => node.props && node.props.id === 'pw-ai-source' && typeof node.props.onChange === 'function')
+  assert.ok(textarea)
+  textarea.props.onChange({ target: { value: 'next' } })
+  assert.deepEqual(calls.slice(-1), [['source', 'next']])
+
+  const emptyNodes = nodesFor(AiImportPanel({ ...props, state: { ...baseState, source: '   ' } }))
+  assert.equal(button(emptyNodes, t('workbench.aiImportStart')).props.disabled, true)
+
+  const busyCalls = []
+  const busyActions = { ...actions, onStop: () => busyCalls.push(['stop']) }
+  const busyTree = AiImportPanel({
+    ...props,
+    state: { ...baseState, progress: { stage: 'generating', outputChars: 1, reasoningChars: 0 } },
+    busy: 'ai-import',
+    actions: busyActions,
+  })
+  const busyNodes = nodesFor(busyTree)
+  assert.ok(button(busyNodes, t('workbench.aiImportStop')))
+  button(busyNodes, t('workbench.aiImportStop')).props.onClick()
+  busyTree.props.onKeyDown({ key: 'Escape', stopPropagation() {} })
+  assert.deepEqual(busyCalls, [['stop'], ['stop']])
+
+  const pendingActions = { ...actions, onConfirmReplace: () => busyCalls.push(['confirm']), onReturnToSource: () => busyCalls.push(['return']) }
+  const pendingState = {
+    ...baseState,
+    pending: { filledFields: ['name'], issues: ['issue'], display: emptyAiDisplay(), draft: { name: 'Mira' } },
+  }
+  const pendingTree = AiImportPanel({ ...props, state: pendingState, dirty: true, actions: pendingActions })
+  const pendingNodes = nodesFor(pendingTree)
+  assert.equal(button(pendingNodes, t('workbench.aiImportStart')), undefined)
+  assert.ok(renderedText(pendingTree).includes(t('workbench.aiImportDirtyNotice')))
+  button(pendingNodes, t('workbench.aiImportReplace')).props.onClick()
+  button(pendingNodes, t('workbench.aiImportBack')).props.onClick()
+  pendingTree.props.onKeyDown({ key: 'Escape', stopPropagation() {} })
+  assert.deepEqual(busyCalls, [['stop'], ['stop'], ['confirm'], ['return'], ['return']])
+
+  const normalCalls = []
+  const normalTree = AiImportPanel({ ...props, actions: { ...actions, onCancel: () => normalCalls.push(['cancel']) } })
+  normalTree.props.onKeyDown({ key: 'Escape', stopPropagation() {} })
+  assert.deepEqual(normalCalls, [['cancel']])
+}
+
+// AI assist keeps its scoped config, pending selection and callbacks.
+{
+  const t = (key, values = {}) => {
+    let text = locales.zh[key] ?? key
+    for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{${name}}`, String(value))
+    return text
+  }
+  const calls = []
+  const actions = {
+    onChooseModel: value => calls.push(['model', value]),
+    onScopeChange: value => calls.push(['scope', value]),
+    onTargetFieldChange: value => calls.push(['field', value]),
+    onInstructionChange: value => calls.push(['instruction', value]),
+    onStart: () => calls.push(['start']),
+    onStop: () => calls.push(['stop']),
+    onCancel: () => calls.push(['cancel']),
+    onReturnToConfig: () => calls.push(['return']),
+    onApply: () => calls.push(['apply']),
+    onTogglePendingField: field => calls.push(['toggle-pending', field]),
+    onUpdatePendingField: field => calls.push(['update-pending', field]),
+    onUpdateDialogue: () => calls.push(['dialogue']),
+    onAddDialogue: () => calls.push(['add-dialogue']),
+    onRemoveDialogue: () => calls.push(['remove-dialogue']),
+    onThinkingToggle: open => calls.push(['thinking', open]),
+  }
+  const draft = draftFromImportPreview({
+    included: { name: true, prompt: true },
+    draft: { name: 'Mira', prompt: 'Speak.' },
+  })
+  const model = { catalog: normalizeAiModelCatalog(null), status: 'loading', choice: null }
+  const refs = {
+    triggerRef: { current: null },
+    instructionRef: { current: null },
+    applyRef: { current: null },
+    stopRef: { current: null },
+  }
+  const baseState = {
+    scope: 'field',
+    field: 'prompt',
+    instruction: '',
+    error: null,
+    pending: null,
+    progress: null,
+    startedAt: null,
+    display: emptyAiDisplay(),
+    incomplete: false,
+    thinkingOpen: false,
+  }
+  const props = { t, state: baseState, busy: null, pending: 0, draft, model, refs, actions }
+  const button = (nodes, label) => nodes.find(node => node.type === 'button' && node.children.includes(label))
+  const nodes = walkRenderedTree(AiAssistPanel(props))
+  const scope = nodes.find(node => node.props && node.props.id === 'pw-ai-assist-scope')
+  assert.ok(scope)
+  assert.equal(scope.props.value, 'field')
+  scope.props.onChange({ target: { value: 'blanks' } })
+  const target = nodes.find(node => node.props && node.props.id === 'pw-ai-assist-field')
+  assert.ok(target)
+  target.props.onChange({ target: { value: 'name' } })
+  const instruction = nodes.find(node => node.props && node.props.id === 'pw-ai-assist-instruction' && typeof node.props.onChange === 'function')
+  assert.ok(instruction)
+  instruction.props.onChange({ target: { value: 'short' } })
+  button(nodes, t('workbench.aiAssistStart')).props.onClick()
+  button(nodes, t('workbench.cancel')).props.onClick()
+  assert.deepEqual(calls.slice(0, 4), [['scope', 'blanks'], ['field', 'name'], ['instruction', 'short'], ['start']])
+  assert.deepEqual(calls[4], ['cancel'])
+
+  const pendingCalls = []
+  const pendingActions = {
+    ...actions,
+    onApply: () => pendingCalls.push(['apply']),
+    onReturnToConfig: () => pendingCalls.push(['return']),
+    onCancel: () => pendingCalls.push(['cancel']),
+    onStop: () => pendingCalls.push(['stop']),
+    onTogglePendingField: field => pendingCalls.push(['toggle-pending', field]),
+  }
+  const pendingState = {
+    ...baseState,
+    pending: {
+      fields: ['prompt'],
+      included: { prompt: false },
+      draft: { ...draft, prompt: 'Changed.' },
+      display: emptyAiDisplay(),
+    },
+  }
+  const pendingTree = AiAssistPanel({ ...props, state: pendingState, draft: { ...draft, prompt: '' }, actions: pendingActions })
+  const pendingNodes = walkRenderedTree(pendingTree)
+  assert.equal(button(pendingNodes, t('workbench.aiAssistApply')).props.disabled, true)
+  button(pendingNodes, t('workbench.aiAssistBack')).props.onClick()
+  button(pendingNodes, t('workbench.cancel')).props.onClick()
+  pendingTree.props.onKeyDown({ key: 'Escape', stopPropagation() {} })
+  assert.deepEqual(pendingCalls, [['return'], ['cancel'], ['return']])
+
+  const busyCalls = []
+  const busyTree = AiAssistPanel({
+    ...props,
+    state: { ...baseState, progress: { stage: 'generating', outputChars: 1, reasoningChars: 0 } },
+    busy: 'ai-assist',
+    actions: { ...actions, onStop: () => busyCalls.push(['stop']) },
+  })
+  const busyNodes = walkRenderedTree(busyTree)
+  button(busyNodes, t('workbench.aiAssistStop')).props.onClick()
+  busyTree.props.onKeyDown({ key: 'Escape', stopPropagation() {} })
+  assert.deepEqual(busyCalls, [['stop'], ['stop']])
+}
+
+// The editor panel keeps validation, preview, delete confirmation and header actions.
+{
+  const t = (key, values = {}) => {
+    let text = locales.zh[key] ?? key
+    for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{${name}}`, String(value))
+    return text
+  }
+  const calls = []
+  const draft = draftFromImportPreview({
+    included: { name: true, userAddress: true, prompt: true },
+    draft: { name: 'Mira', userAddress: 'you', prompt: 'Speak.' },
+  })
+  const selected = { id: 'p1', name: 'Mira', origin: '', revision: 3, updatedAt: '2026-12-27T00:00:00.000Z' }
+  const actions = {
+    onApplyLeave: () => calls.push(['apply-leave']),
+    onClearLeave: () => calls.push(['clear-leave']),
+    onClearMessages: () => calls.push(['clear-messages']),
+    onSave: () => calls.push(['save']),
+    onPreview: () => calls.push(['preview']),
+    onClosePreview: () => calls.push(['close-preview']),
+    onDiscard: () => calls.push(['discard']),
+    onDuplicate: () => calls.push(['duplicate']),
+    onDeleteClick: () => calls.push(['delete-click']),
+    onDeleteConfirm: () => calls.push(['delete-confirm']),
+    onCancelDelete: () => calls.push(['cancel-delete']),
+    onOpenHistory: () => calls.push(['history']),
+    onOpenAiAssist: () => calls.push(['assist']),
+    onExportCharacterCard: format => calls.push(['export', format]),
+  }
+  const refs = {
+    historyTriggerRef: { current: null },
+    aiAssistTriggerRef: { current: null },
+    confirmCancelRef: { current: null },
+    deleteButtonRef: { current: null },
+    previewTriggerRef: { current: null },
+    previewPanelRef: { current: null },
+    avatarInputRef: { current: null },
+    avatarButtonRef: { current: null },
+  }
+  const view = {
+    creating: false,
+    selected,
+    personas: [selected],
+    draft,
+    setDraft() {},
+    busy: null,
+    pending: 0,
+    dirty: true,
+    leaveTarget: null,
+    actionError: null,
+    notice: null,
+    previewText: 'The preview text',
+    previewError: null,
+    confirmDelete: false,
+    avatarError: null,
+    handleAvatarFile() {},
+    voiceCatalog: { status: 'loading', sources: [] },
+  }
+  const button = (nodes, label) => nodes.find(node => node.type === 'button' && node.children.includes(label))
+  const tree = PersonaEditorPanel({ t, view, refs, actions })
+  assert.equal(tree.props['aria-label'], t('workbench.editTitle'))
+  const nodes = walkRenderedTree(tree)
+  const preview = nodes.find(node => node.props.role === 'region' && node.props['aria-label'] === t('workbench.previewTitle'))
+  assert.ok(preview)
+  assert.ok(renderedText(preview).includes('The preview text'))
+  assert.ok(renderedText(tree).includes(t('workbench.dirty')))
+  assert.equal(button(nodes, t('workbench.save')).props.disabled, false)
+  assert.equal(button(nodes, t('workbench.preview')).props.disabled, false)
+  button(nodes, t('workbench.save')).props.onClick()
+  button(nodes, t('workbench.preview')).props.onClick()
+  button(nodes, t('workbench.previewClose')).props.onClick()
+  button(nodes, t('workbench.duplicate')).props.onClick()
+  button(nodes, t('workbench.delete')).props.onClick()
+  button(nodes, t('workbench.discard')).props.onClick()
+  button(nodes, t('workbench.aiAssist')).props.onClick()
+  const history = nodes.find(node => node.type === 'button' && node.props.title === t('workbench.historyTitle'))
+  history.props.onClick()
+  const exportSelect = nodes.find(node => node.type === 'select' && node.props['aria-label'] === t('workbench.exportCard'))
+  assert.ok(exportSelect)
+  exportSelect.props.onChange({ target: { value: 'png' } })
+  assert.deepEqual(calls, [
+    ['save'], ['preview'], ['close-preview'], ['duplicate'], ['delete-click'], ['discard'], ['assist'], ['history'], ['export', 'png'],
+  ])
+
+  const lockedNodes = walkRenderedTree(PersonaEditorPanel({
+    t, view: { ...view, pending: 2, previewText: null, dirty: false }, refs, actions,
+  }))
+  assert.equal(button(lockedNodes, t('workbench.save')).props.disabled, true)
+  assert.equal(button(lockedNodes, t('workbench.preview')).props.disabled, true)
+  assert.equal(button(lockedNodes, t('workbench.aiAssist')).props.disabled, true)
+  assert.equal(button(lockedNodes, t('workbench.duplicate')).props.disabled, true)
+  assert.equal(button(lockedNodes, t('workbench.delete')).props.disabled, true)
+
+  const creatingTree = PersonaEditorPanel({
+    t, view: { ...view, creating: true, selected: undefined, personas: [], previewText: null, dirty: true }, refs, actions,
+  })
+  assert.equal(creatingTree.props['aria-label'], t('workbench.newTitle'))
+  const creatingNodes = walkRenderedTree(creatingTree)
+  assert.equal(creatingNodes.find(node => node.props.title === t('workbench.historyTitle')), undefined)
+  assert.ok(button(creatingNodes, t('workbench.cancel')))
+
+  const deleteTree = PersonaEditorPanel({
+    t, view: { ...view, confirmDelete: true, previewText: null }, refs, actions,
+  })
+  const deleteNodes = walkRenderedTree(deleteTree)
+  const deleteGroup = deleteNodes.find(node => node.props.role === 'group' && node.props['aria-label'] === t('workbench.confirmDelete'))
+  assert.ok(deleteGroup)
+  assert.ok(deleteGroup.props.onKeyDown)
+  deleteGroup.props.onKeyDown({ key: 'Escape', stopPropagation() {} })
+  deleteGroup.props.onKeyDown({ key: 'x', stopPropagation() {} })
+  assert.equal(calls.at(-1)[0], 'cancel-delete')
+  assert.equal(button(deleteNodes, t('workbench.confirmDelete')).props.disabled, false)
+  deleteNodes.find(node => node.props.role === 'group' && node.props['aria-label'] === t('workbench.confirmDelete'))
+    .children.find(child => child?.type === 'div')
+    .children.filter(child => child?.type === 'button')[0].props.onClick()
+  assert.equal(calls.at(-1)[0], 'delete-confirm')
+
+  const leaveTree = PersonaEditorPanel({
+    t, view: { ...view, leaveTarget: { kind: 'new' }, previewText: null }, refs, actions,
+  })
+  const leaveNodes = walkRenderedTree(leaveTree)
+  button(leaveNodes, t('workbench.leaveDiscard')).props.onClick()
+  button(leaveNodes, t('workbench.leaveStay')).props.onClick()
+  assert.deepEqual(calls.slice(-2), [['apply-leave'], ['clear-leave']])
 }
 
 console.log('client tests passed')

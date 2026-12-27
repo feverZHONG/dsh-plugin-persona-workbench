@@ -6,7 +6,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.13.0 (2026-12-27) fixed blind comparison**: the Audition stage adds **Compare drafts**. Freeze the current draft as the baseline, edit the current draft, then rehearse both snapshots with the same prompt. Replies are labelled only **Draft 1 / Draft 2** in random order; the new/old mapping is revealed only after you judge **Draft 1 is better / About the same / Draft 2 is better**, and the result joins an in-memory tally. Each round makes two ordinary model calls; nothing is stored, graded, or auto-selected, and output never enters personas, drafts, backups, or logs.
+> **v2.13.1 (2026-12-27) page componentization**: split the workbench page's header, persona list, editor, AI import, AI assist, import preview, history and avatar crop into separate components and flow logic; the UI, behavior, storage and cross-plugin service stay unchanged.
 >
 > Backup format v13 · Character card extension v4 · Keep the 10 most recent snapshots
 

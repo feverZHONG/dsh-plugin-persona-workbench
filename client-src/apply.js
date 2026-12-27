@@ -238,6 +238,12 @@
         aiModelDisplayName,
         aiModelRequestSelection,
         AiModelPicker,
+        PersonaHeader,
+        PersonaListPane,
+        ImportPreviewPanel,
+        AiImportPanel,
+        AiAssistPanel,
+        PersonaEditorPanel,
       },
     }
   },
