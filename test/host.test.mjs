@@ -1464,7 +1464,7 @@ result = await request((await createRuntime(undefined)).routes.get(AI_ASSIST), '
 assert.equal(result.status, 503)
 assert.equal(result.body.code, 'ai-unavailable')
 
-// NDJSON progress is incremental and carries counts, never reasoning text.
+// NDJSON progress is incremental; reasoning text travels only on the owner stream.
 const wait = ms => new Promise(resolve => { setTimeout(resolve, ms) })
 const reasoningPart = '先分析角色资料。再检查字段。'
 const outputText = JSON.stringify(aiModelOutput)
@@ -1516,7 +1516,15 @@ assert.equal(streamedImport.events.some(event => event.type === 'result'), true)
 assert.equal(streamedImport.events.filter(event => event.type === 'result').length, 1)
 assert.deepEqual(JSON.parse(streamedImport.events.at(-1).text), aiModelOutput)
 assert.equal(streamedImport.events.some(event => event.type === 'error'), false)
-assert.equal(streamedImport.raw.join('').includes('先分析角色资料'), false)
+const reasoningEvents = streamedImport.events.filter(event => event.type === 'reasoning')
+assert.equal(reasoningEvents.map(event => event.text).join(''), reasoningPart)
+assert.equal(streamedImport.events.at(-1).reasoning, reasoningPart)
+assert.equal(streamedImport.events.at(-1).reasoningTruncated, false)
+const outputEvents = streamedImport.events.filter(event => event.type === 'delta')
+assert.equal(outputEvents.map(event => event.text).join(''), outputText)
+assert.equal(streamedImport.events.at(-1).rawText, outputText)
+assert.equal(streamedImport.events.at(-1).outputTruncated, false)
+assert.equal(streamedImport.raw.join('').includes('先分析角色资料'), true)
 assert.equal(streamedImport.raw.join('').includes('终止后的思考'), false)
 assert.equal(streamedImport.events.filter(event => event.type === 'result').length, 1)
 
@@ -1543,6 +1551,63 @@ assert.equal(blockLast.stage, 'finalizing')
 assert.equal(blockLast.reasoningChars, [...'完整的思考块。'].length)
 assert.equal(blockLast.outputChars, [...outputText].length)
 assert.deepEqual(JSON.parse(blockStream.events.at(-1).text), aiModelOutput)
+assert.equal(blockStream.events.at(-1).reasoning, '完整的思考块。')
+assert.equal(blockStream.events.at(-1).rawText, outputText)
+assert.equal(blockStream.events.filter(event => event.type === 'reasoning').map(event => event.text).join(''), '完整的思考块。')
+
+// Display caps bound reasoning and raw output without truncating the parsed JSON.
+const hugeReasoningPart = '想'.repeat(65_537)
+const hugeOutputJson = JSON.stringify({ name: 'Large', prompt: 'x'.repeat(65_537) })
+const displayCapRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'block-start', index: 0, blockType: 'reasoning' }
+      yield { type: 'reasoning-delta', index: 0, text: hugeReasoningPart }
+      await wait(300)
+      yield { type: 'block-start', index: 1, blockType: 'text' }
+      yield { type: 'text-delta', index: 1, text: hugeOutputJson }
+      await wait(300)
+      yield { type: 'finish', reason: { kind: 'stop' } }
+      await wait(300)
+    })(),
+  },
+})
+const displayCapStream = streamingRequest(displayCapRuntime.routes.get(AI_IMPORT), aiBody)
+await displayCapStream.promise
+const displayCapResult = displayCapStream.events.at(-1)
+assert.equal(displayCapResult.type, 'result')
+assert.equal([...displayCapResult.reasoning].length, 65_536)
+assert.equal(displayCapResult.reasoningTruncated, true)
+assert.equal(displayCapResult.rawText.length, 65_536)
+assert.equal(displayCapResult.outputTruncated, true)
+assert.deepEqual(JSON.parse(displayCapResult.text), JSON.parse(hugeOutputJson))
+const displayCapLast = displayCapStream.events.filter(event => event.type === 'progress').at(-1)
+assert.equal(displayCapLast.reasoningChars, [...hugeReasoningPart].length)
+assert.equal(displayCapLast.outputChars, [...hugeOutputJson].length)
+
+// AI assist shares the same display stream: reasoning, raw output, and parsed JSON.
+const assistStreamRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'block-start', index: 0, blockType: 'reasoning' }
+      yield { type: 'reasoning-delta', index: 0, text: 'assist thought' }
+      yield { type: 'block-start', index: 1, blockType: 'text' }
+      yield { type: 'text-delta', index: 1, text: '{"appearance":"New look."}' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    })(),
+  },
+})
+const assistStream = streamingRequest(assistStreamRuntime.routes.get(AI_ASSIST), { ...assistBody, fields: ['appearance'] })
+await assistStream.promise
+const assistStreamResult = assistStream.events.at(-1)
+assert.equal(assistStreamResult.type, 'result')
+assert.equal(assistStreamResult.reasoning, 'assist thought')
+assert.equal(assistStreamResult.rawText, '{"appearance":"New look."}')
+assert.deepEqual(JSON.parse(assistStreamResult.text), { appearance: 'New look.' })
+assert.equal(assistStream.events.filter(event => event.type === 'reasoning').map(event => event.text).join(''), 'assist thought')
+assert.equal(assistStream.events.filter(event => event.type === 'delta').map(event => event.text).join(''), '{"appearance":"New look."}')
 
 // A provider-reported TIMEOUT is distinct from the removed plugin-side timer.
 const providerTimeoutRuntime = await createRuntime(undefined, {

@@ -23,6 +23,7 @@ const SECTIONS = [
   'templates.js',
   'locale.js',
   'errors.js',
+  'markdown.js',
   'ai-progress.js',
   'ai-model.js',
   'audition.js',

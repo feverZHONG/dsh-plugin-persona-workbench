@@ -6,7 +6,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.11.0 (2026-12-27) lossless character-card carry**: when importing a card, fields the workbench does not map and third-party extensions (greetings, alternate greetings, character book, post-history instructions, V3 group-only greetings and asset descriptors, unknown fields) are kept verbatim and written back on JSON / PNG export. They are never injected or executed. The import preview lists them and lets you opt out; V3 cards still export as V3. Backups move to v13, and the carried original is capped at 2 MiB per persona.
+> **v2.12.0 (2026-12-27) readable rehearsal and AI generations**: Audition replies render as Markdown. The model's reasoning for each reply and for AI import / AI assist is collapsed by default and can be expanded. AI result pages keep both the reasoning and the raw model output (JSON shown as a code block) until you confirm. Reasoning and raw output stay in page memory only: they are not sent back to the model and are not written to personas or backups, and remote images inside them are never loaded automatically.
 >
 > Backup format v13 · Character card extension v4 · Keep the 10 most recent snapshots
 
@@ -22,9 +22,9 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 - **Grouped editing**: Core and advanced sections cover appearance, identity, personality, abilities, preferences, background, relationships, dialogue, emotion, voice, guard rules, tags, and favorites.
 - **Session binding**: Each session applies one persona at a time, and edits take effect on the next step. Includes `revision` conflict checks, cross-tab sync, and draft protection.
 - **Context preview**: Toggle 13 groups; injection resumes after compaction. Preview injected content, character count, and token estimates for the current draft without saving or applying.
-- **Right-hand Audition stage**: Rehearse an unsaved draft in isolation without saving first or opening a real chat. Supports streaming, stop, and restart.
+- **Right-hand Audition stage**: Rehearse an unsaved draft in isolation without saving first or opening a real chat. Supports streaming Markdown replies, reasoning collapsed by default, stop, and restart.
 - **Avatars, voices, and read-aloud**: Crop an avatar and show it in sessions; read final assistant replies with a DSH voice or optional `edge-tts`.
-- **AI import and assist**: Draft from source material or rewrite chosen fields; review results item by item, with no automatic save.
+- **AI import and assist**: Draft from source material or rewrite chosen fields, with reasoning (collapsed by default) and the raw model output shown during generation and on the result page; review results item by item, with no automatic save.
 - **Cards, backups, history**: Import, export, and back up V2 JSON/PNG cards and older data; compare 10 local versions. Optional **Origin** separates duplicate names.
 - **Kept-as-is originals (never executed)**: Unmapped card fields and third-party extensions stay with the persona and are written back on export; they never enter context, rehearsal, AI calls, or read-aloud.
 - **Read-only persona bridge**: The version 1 `personaWorkbench` Host service gives sibling plugins saved summaries, rendered context, and a display avatar; no drafts or writes.
@@ -52,6 +52,20 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 - **Limits**: Up to **10 completed exchanges**; input up to **2,000 characters**; a reply up to **4,096 output tokens or 6,000 visible characters**. Reasoning and visible output share the budget.
 - **Model boundary**: One **ordinary model call**, not DSH AgentLoop; no tools, files, network, subagents, or real session history. It approximates expression only and proves neither safety nor behavior.
 - **Data**: Enabled material and the transcript go to the model provider, may be billed or retained under its policy; "rehearsal only" is not offline. The stage neither grades nor rewrites the persona.
+- **Presentation**: Assistant replies render as Markdown (headings, lists, quotes, tables, inline code, and code blocks); user input stays plain text.
+- **Reasoning display**: Each message's model reasoning is folded, **collapsed by default**, with a character-count summary and an accuracy note when expanded. **Restart** clears it. No empty block appears when a model sends no reasoning.
+- **Reasoning boundary**: Reasoning is display-only and is not included in the next model request. Remote images in model output are not loaded automatically; links attempt to open in a new window only when clicked.
+
+## AI import and assist display
+
+- **While generating**: Stage progress and elapsed time remain, alongside a collapsed **Thinking** block and a visible, scrollable **Model output** block.
+- **Output format**: AI import and assist output is expected to be JSON; once complete it is shown as a formatted code block.
+- **Result page**: AI one-click import always opens a result page first; reasoning and raw output stay visible, and only explicit confirmation fills a new unsaved draft.
+- **AI assist review**: Both blocks stay on the suggestion page. Existing fields are unchecked by default and only checked fields are written with **Apply selected**.
+- **Boundaries**: Reasoning and raw output are model-generated, may be inaccurate or differ from actual reasoning, and are neither persona material nor instructions.
+- **Memory only**: They stay in page memory only: not written to personas, drafts, history, backups, or logs, nor sent back to the model.
+- **Display limits**: Each block is capped at about **65,536 characters**; longer content is truncated and labelled. Complete JSON used for parsing is unaffected.
+- **Stopped or failed runs**: Keep the part received so far, mark it incomplete, and never apply it.
 
 ## Data and security
 
@@ -60,6 +74,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 | Active calls | Opening the panel calls no model or speech service. Only AI actions, voice previews, persona reading, or sending a rehearsal message submit text. No model API keys are stored; nothing runs in the background or retries automatically. Providers may be cloud-hosted. |
 | One-click AI import | Accepts up to 20,000 characters of material per call. Appended files may total 64 MiB, but final material must still fit within 20,000 characters. Keeps character facts only, preferring dedicated fields. |
 | AI assist | Sends every AI-editable draft field, including unselected and blank ones but excluding avatar, voice, origin, and favorite/block switches, plus up to 500 characters of extra instructions. Only checked fields are written. Failure, stop, or close applies no partial result. |
+| Reasoning and raw output | Audition, AI import, and AI assist display reasoning text and raw model output. They live only in page memory and never enter personas, drafts, backups, logs, or later model requests. Display is capped at about 65,536 characters each; raw HTML is not rendered, Markdown images are not loaded automatically, and links open only on click. No reasoning block appears when the model sends none. |
 | Read-aloud | A click reads the displayed assistant reply after Markdown, code blocks, images, and link targets are removed. Previews are capped at 500 characters, read bodies at 2,000; DSH raw PCM at 32 MiB, Edge mono MP3 at 8 MiB. Canceling, leaving, or starting DSH built-in reading terminates the active request or Edge child process. |
 | Kept-as-is original | Unmapped fields and third-party extensions are stored as inert JSON, capped at **2 MiB** and 32 nesting levels per persona; they are never injected, executed, or rendered, and asset URIs are never fetched. If the cap is exceeded, the preview lists what will not be kept and leaves the mapped-field import to you. Backups include this content and grow accordingly. |
 | Prompt injection | Cleaned persona text sits inside an untrusted-data boundary with a content fingerprint, but injection cannot be eliminated and this is **not a permission sandbox**. DSH still controls tool allowlists, sandboxing, approvals, and secrets; the plugin never disables tools or changes permissions. |
@@ -96,6 +111,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 | Package identifier | `@feverZHONG/dsh-plugin-persona-workbench` (same ID for Loader and the client module) |
 | Runtime version / `engines.dsh` | DSH 0.4.0-rc.1 / `^0.4.0-rc.1` |
 | Host / Client | Host is ESM; Client is one browser module generated from `client-src/`, with React provided by DSH |
+| Markdown rendering | Reuses DSH's shared `@deepseek-ai/dsh-client-ui-primitives` UI foundation (`MarkdownText`, MIT, loaded with the host, not an npm dependency). If the module is unavailable, the workbench falls back to plain text; recheck after DSH upgrades. |
 | npm / Host dependencies | None; Edge voices optionally use local `edge-tts` (checked against 7.3.1 in this round), not bundled |
 | AI / speech services | DSH `llm` and `textToSpeech` with configured providers; the optional Edge adapter calls `edge-tts` through DSH `subprocess`; persona read-aloud also needs a persistent session message service |
 

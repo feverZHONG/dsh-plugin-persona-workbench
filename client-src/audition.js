@@ -57,6 +57,7 @@
         status: 'idle',
         error: null,
         notice: null,
+        thinkingOpen: {},
       }
     }
 
@@ -65,6 +66,8 @@
         return { ...state, input: action.value, error: null, notice: null }
       }
       if (action.type === 'start') {
+        const thinkingOpen = { ...state.thinkingOpen }
+        delete thinkingOpen[`assistant-${state.session === null ? 0 : state.session.messages.length / 2}`]
         return {
           ...state,
           pending: {
@@ -72,6 +75,8 @@
             draft: action.draft,
             name: action.name,
             replyText: '',
+            reasoning: '',
+            reasoningTruncated: false,
             truncated: false,
             startedAt: action.startedAt,
           },
@@ -80,6 +85,7 @@
           status: 'streaming',
           error: null,
           notice: null,
+          thinkingOpen,
         }
       }
       if (action.type === 'progress') {
@@ -91,6 +97,30 @@
         const next = appendAuditionText(state.pending.replyText, action.text, state.pending.truncated)
         if (next.text === state.pending.replyText && !next.truncated) return state
         return { ...state, pending: { ...state.pending, replyText: next.text, truncated: next.truncated } }
+      }
+      if (action.type === 'reasoning') {
+        if (state.pending === null || typeof action.text !== 'string' || action.text.length === 0) return state
+        const next = appendCappedText(
+          typeof state.pending.reasoning === 'string' ? state.pending.reasoning : '',
+          action.text,
+          AI_REASONING_DISPLAY_MAX_CHARS,
+        )
+        if (next.text === state.pending.reasoning && next.truncated === false) return state
+        return {
+          ...state,
+          pending: {
+            ...state.pending,
+            reasoning: next.text,
+            reasoningTruncated: state.pending.reasoningTruncated === true || next.truncated,
+          },
+        }
+      }
+      if (action.type === 'thinking') {
+        if (typeof action.key !== 'string' || action.key.length === 0) return state
+        const thinkingOpen = { ...state.thinkingOpen }
+        if (action.open === true) thinkingOpen[action.key] = true
+        else delete thinkingOpen[action.key]
+        return { ...state, thinkingOpen }
       }
       if (action.type === 'commit') {
         if (state.pending === null) return state
@@ -109,10 +139,23 @@
         const base = state.session === null
           ? { draft: state.pending.draft, name: state.pending.name, model, messages: [] }
           : state.session
+        const reasoning = typeof action.result.reasoning === 'string'
+          ? action.result.reasoning
+          : (typeof state.pending.reasoning === 'string' ? state.pending.reasoning : '')
+        const assistantMessage = {
+          role: 'assistant',
+          text: action.result.text,
+          truncated: action.result.truncated === true,
+        }
+        if (reasoning.length > 0 || action.result.reasoningTruncated === true || state.pending.reasoningTruncated === true) {
+          assistantMessage.reasoning = reasoning
+          assistantMessage.reasoningTruncated = action.result.reasoningTruncated === true
+            || state.pending.reasoningTruncated === true
+        }
         const messages = [
           ...base.messages,
           { role: 'user', text: state.pending.userText },
-          { role: 'assistant', text: action.result.text, truncated: action.result.truncated === true },
+          assistantMessage,
         ]
         return {
           ...state,
@@ -127,6 +170,8 @@
       if (action.type === 'fail') {
         if (state.pending === null) return state
         const restored = state.input.length > 0 ? state.input : state.pending.userText
+        const thinkingOpen = { ...state.thinkingOpen }
+        delete thinkingOpen[`assistant-${state.session === null ? 0 : state.session.messages.length / 2}`]
         return {
           ...state,
           pending: null,
@@ -135,6 +180,7 @@
           status: 'idle',
           error: action.code ?? null,
           notice: action.notice ?? null,
+          thinkingOpen,
         }
       }
       if (action.type === 'restart') {
@@ -164,7 +210,14 @@
         if (!payload || typeof payload.text !== 'string' || payload.text.length === 0 || model === null) {
           throw aiStreamError('audition-invalid-stream')
         }
-        return { text: payload.text, model, truncated: payload.truncated === true }
+        const result = { text: payload.text, model, truncated: payload.truncated === true }
+        const reasoning = typeof payload.reasoning === 'string' ? payload.reasoning : ''
+        if (reasoning.length > 0 || payload.reasoningTruncated === true) {
+          const capped = appendCappedText('', reasoning, AI_REASONING_DISPLAY_MAX_CHARS)
+          result.reasoning = capped.text
+          result.reasoningTruncated = payload.reasoningTruncated === true || capped.truncated
+        }
+        return result
       }
       if (!response.ok) throw aiStreamError('http')
       if (response.body === null || typeof response.body?.getReader !== 'function') {
@@ -175,6 +228,18 @@
       let buffer = ''
       let terminal = null
       let streamed = ''
+      let streamedReasoning = ''
+      let reasoningTruncated = false
+      const reasoningBatcher = createAiDisplayBatcher((text) => {
+        const previousLength = streamedReasoning.length
+        const next = appendCappedText(streamedReasoning, text, AI_REASONING_DISPLAY_MAX_CHARS)
+        if (next.text.length > previousLength) {
+          streamedReasoning = next.text
+          deliver('onReasoning', next.text.slice(previousLength))
+        }
+        if (next.truncated) reasoningTruncated = true
+      })
+      const flushReasoning = () => reasoningBatcher.flush()
       const acceptLine = (line) => {
         if (line.trim().length === 0) return
         let event
@@ -196,7 +261,12 @@
           if (added.length > 0) deliver('onDelta', added)
           return
         }
+        if (event.type === 'reasoning') {
+          if (typeof event.text === 'string' && event.text.length > 0) reasoningBatcher.push(event.text)
+          return
+        }
         if (event.type === 'error') {
+          flushReasoning()
           const code = typeof event.code === 'string' && event.code.length > 0 ? event.code : 'audition-failed'
           throw aiStreamError(code, typeof event.message === 'string' ? event.message : code)
         }
@@ -205,7 +275,16 @@
           if (typeof event.text !== 'string' || event.text.length === 0 || model === null) {
             throw aiStreamError('audition-invalid-stream')
           }
+          flushReasoning()
+          const incoming = typeof event.reasoning === 'string' ? event.reasoning : null
+          const reasoning = incoming === null ? streamedReasoning : appendCappedText('', incoming, AI_REASONING_DISPLAY_MAX_CHARS).text
+          const capped = appendCappedText('', reasoning, AI_REASONING_DISPLAY_MAX_CHARS)
           terminal = { text: event.text, model, truncated: event.truncated === true }
+          if (capped.text.length > 0 || event.reasoningTruncated === true || reasoningTruncated) {
+            terminal.reasoning = capped.text
+            terminal.reasoningTruncated = event.reasoningTruncated === true || reasoningTruncated
+              || (incoming !== null && incoming.length !== capped.text.length)
+          }
         }
       }
       try {
@@ -233,13 +312,16 @@
             acceptLine(line)
           }
         }
+        flushReasoning()
         if (terminal === null) throw aiStreamError('audition-invalid-stream')
         return terminal
       } catch (error) {
+        flushReasoning()
         if (signal?.aborted || (error && error.name === 'AbortError')) throw aiStreamError('ai-cancelled')
         if (error && error.aiStreamError === true) throw error
         throw aiStreamError('audition-invalid-stream')
       } finally {
+        flushReasoning()
         try { await reader.cancel() } catch { /* The stream may already be closed. */ }
         try { reader.releaseLock() } catch { /* Releasing after a stream error is best-effort. */ }
       }
@@ -283,11 +365,17 @@
         ? completedMessages
         : [...completedMessages, { role: 'user', text: state.pending.userText }]
       const pendingReply = state.pending === null ? '' : state.pending.replyText
+      const pendingReasoning = state.pending === null || typeof state.pending.reasoning !== 'string'
+        ? ''
+        : state.pending.reasoning
+      const pendingReasoningTruncated = state.pending !== null && state.pending.reasoningTruncated === true
+      const pendingKey = `assistant-${exchanges}`
+      const pendingAssistantVisible = state.pending !== null && (pendingReply.length > 0 || pendingReasoning.length > 0)
 
       useEffect(() => {
         const node = logRef.current
         if (node !== null && nearBottomRef.current) node.scrollTop = node.scrollHeight
-      }, [completedMessages.length, pendingReply, state.pending === null ? '' : state.pending.userText])
+      }, [completedMessages.length, pendingReply, pendingReasoning, state.pending === null ? '' : state.pending.userText])
 
       const sendAudition = () => {
         const current = stateRef.current
@@ -317,6 +405,9 @@
           },
           onDelta: (chunk) => {
             if (generation === generationRef.current) dispatch({ type: 'delta', text: chunk })
+          },
+          onReasoning: (chunk) => {
+            if (generation === generationRef.current) dispatch({ type: 'reasoning', text: chunk })
           },
         }, controller.signal).then((result) => {
           if (generation !== generationRef.current || controller.signal.aborted) return
@@ -398,17 +489,46 @@
             h('div', { className: 'pw-auditionEmptyMark', 'aria-hidden': true }, '“'),
             h('p', null, currentReady ? t('workbench.auditionEmptyReady', { name: (draft.name || '').trim() }) : t('workbench.auditionEmptyDraft')),
             h('p', { className: 'pw-hint' }, t('workbench.auditionEmptyHint')))
-          : transcript.map((message, index) => h('div', {
-            key: `${index}:${message.role}`,
-            className: `pw-auditionMessage pw-auditionMessage-${message.role}`,
-          },
-            h('div', { className: 'pw-auditionMessageAuthor' }, message.role === 'user' ? t('workbench.auditionYou') : (activeName || t('workbench.auditionPersonaFallback'))),
-            h('div', { className: 'pw-auditionBubble' }, message.text),
-            message.truncated === true ? h('div', { className: 'pw-auditionTruncated' }, t('workbench.auditionTruncated')) : null)),
-        pendingReply.length > 0
-          ? h('div', { className: 'pw-auditionMessage pw-auditionMessage-assistant', key: 'pendingReply' },
+          : transcript.map((message, index) => {
+            const assistant = message.role === 'assistant'
+            const thinkingKey = `assistant-${Math.floor(index / 2)}`
+            const hasReasoning = assistant && typeof message.reasoning === 'string' && message.reasoning.length > 0
+            return h('div', {
+              key: `${index}:${message.role}`,
+              className: `pw-auditionMessage pw-auditionMessage-${message.role}`,
+            },
+              h('div', { className: 'pw-auditionMessageAuthor' }, message.role === 'user' ? t('workbench.auditionYou') : (activeName || t('workbench.auditionPersonaFallback'))),
+              hasReasoning
+                ? h(AiThinkingBlock, {
+                  text: message.reasoning,
+                  streaming: false,
+                  truncated: message.reasoningTruncated === true,
+                  t,
+                  open: state.thinkingOpen[thinkingKey] === true,
+                  onToggle: (open) => dispatch({ type: 'thinking', key: thinkingKey, open }),
+                })
+                : null,
+              h('div', { className: assistant ? 'pw-auditionBubble pw-auditionBubbleMarkdown' : 'pw-auditionBubble' },
+                assistant ? h(AiMarkdown, { text: message.text, streaming: false, t }) : message.text),
+              message.truncated === true ? h('div', { className: 'pw-auditionTruncated' }, t('workbench.auditionTruncated')) : null)
+          }),
+        pendingAssistantVisible
+          ? h('div', { className: 'pw-auditionMessage pw-auditionMessage-assistant', key: pendingKey },
             h('div', { className: 'pw-auditionMessageAuthor' }, activeName || t('workbench.auditionPersonaFallback')),
-            h('div', { className: 'pw-auditionBubble pw-auditionBubbleLive' }, pendingReply),
+            pendingReasoning.length > 0
+              ? h(AiThinkingBlock, {
+                text: pendingReasoning,
+                streaming,
+                truncated: pendingReasoningTruncated,
+                t,
+                open: state.thinkingOpen[pendingKey] === true,
+                onToggle: (open) => dispatch({ type: 'thinking', key: pendingKey, open }),
+              })
+              : null,
+            pendingReply.length > 0
+              ? h('div', { className: 'pw-auditionBubble pw-auditionBubbleLive pw-auditionBubbleMarkdown' },
+                h(AiMarkdown, { text: pendingReply, streaming, t }))
+              : null,
             state.pending.truncated ? h('div', { className: 'pw-auditionTruncated' }, t('workbench.auditionTruncated')) : null)
           : null,
         streaming

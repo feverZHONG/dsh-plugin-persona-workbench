@@ -40,9 +40,12 @@
 .pw-auditionMessage-user { align-items:flex-end; }
 .pw-auditionMessage-assistant { align-items:flex-start; }
 .pw-auditionMessageAuthor { max-width:92%; padding:0 3px; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:16px; overflow-wrap:anywhere; }
-.pw-auditionBubble { max-width:92%; padding:9px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }
+.pw-auditionBubble { max-width:92%; min-width:0; padding:9px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.65; overflow-wrap:anywhere; }
 .pw-auditionMessage-user .pw-auditionBubble { border-bottom-right-radius:4px; border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 32%, var(--dsw-alias-border-l1)); background:color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-layer-1)); }
+.pw-auditionMessage-user .pw-auditionBubble { white-space:pre-wrap; }
 .pw-auditionMessage-assistant .pw-auditionBubble { border-bottom-left-radius:4px; }
+.pw-auditionBubbleMarkdown { white-space:normal; }
+.pw-auditionBubbleMarkdown > * { min-width:0; max-width:100%; }
 .pw-auditionBubbleLive { box-shadow:inset 2px 0 0 var(--dsw-alias-brand-primary); }
 .pw-auditionTruncated { max-width:92%; color:var(--dsw-alias-state-warn-primary); font-size:11px; line-height:16px; }
 .pw-auditionProgress { flex:none; }
@@ -250,6 +253,19 @@
 .pw-aiProgressBar { position:absolute; top:0; bottom:0; left:0; width:38%; min-width:48px; border-radius:inherit; background:var(--dsw-alias-brand-primary); animation:pw-aiProgressSlide 1.8s ease-in-out infinite; }
 @keyframes pw-aiProgressSlide { from { transform:translateX(-110%); } to { transform:translateX(275%); } }
 @media (prefers-reduced-motion: reduce) { .pw-aiProgressBar { left:31%; animation:none; opacity:.7; transform:none; } }
+.pw-aiResponse { display:flex; flex-direction:column; gap:10px; min-width:0; }
+.pw-thinking { width:100%; min-width:0; max-width:92%; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; background:color-mix(in srgb, var(--dsw-alias-label-secondary) 6%, transparent); color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-aiResponse > .pw-thinking { max-width:100%; }
+.pw-thinkingSummary { padding:8px 11px; cursor:pointer; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; overflow-wrap:anywhere; }
+.pw-thinkingSummary:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:-2px; border-radius:8px; }
+.pw-thinkingBody { max-height:320px; overflow:auto; min-width:0; padding:0 11px 10px; }
+.pw-thinkingNote { margin:0 0 6px; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:16px; }
+.pw-modelOutput { min-width:0; max-height:280px; overflow:auto; padding:9px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; background:var(--dsw-alias-bg-layer-1); }
+.pw-modelOutputHead { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; margin-bottom:6px; }
+.pw-modelOutputTitle { color:var(--dsw-alias-label-primary); font-size:12px; line-height:18px; font-weight:600; }
+.pw-modelOutputCount { color:var(--dsw-alias-label-secondary); font-size:11px; line-height:16px; }
+.pw-aiDisplayIncomplete { margin:0; color:var(--dsw-alias-state-warn-primary); }
+.pw-mdFallback { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.65; }
 .pw-aiLead { margin:0; color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.7; }
 .pw-aiConfirm { display:flex; flex-direction:column; gap:12px; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:transparent; }
 .pw-aiIssues { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--dsw-alias-border-l1); border-left:3px solid var(--dsw-alias-state-warn-primary); border-radius:6px; background:transparent; }

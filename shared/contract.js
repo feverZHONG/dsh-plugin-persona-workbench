@@ -60,6 +60,11 @@ export const AI_PROGRESS_HEARTBEAT_MS = 5_000
 export const AI_PROGRESS_COALESCE_MS = 250
 export const AI_PROGRESS_STAGES = ['waiting', 'reasoning', 'generating', 'finalizing']
 export const AI_ASSIST_INSTRUCTION_MAX = 500
+/** Display-only caps for reasoning and raw model output sent to the page. */
+export const AI_REASONING_DISPLAY_MAX_CHARS = 65_536
+export const AI_OUTPUT_DISPLAY_MAX_CHARS = 65_536
+/** Client-side coalescing window for Markdown text increments. */
+export const AI_DISPLAY_COALESCE_MS = 50
 export const TTS_PREVIEW_MAX = 500
 /** Maximum cleaned reply length accepted by the read-aloud endpoint. */
 export const TTS_READ_MAX_CHARACTERS = 2_000
@@ -140,4 +145,38 @@ export function estimateContextTokens(text) {
     tenths += char.codePointAt(0) > 0x7f ? 6 : 3
   }
   return Math.ceil(tenths / 10)
+}
+
+export function textCodePointCount(text) {
+  let count = 0
+  for (const _char of String(text)) count += 1
+  return count
+}
+
+/**
+ * Append text for display without exceeding maxChars code points and without
+ * splitting a surrogate pair. Callers keep the original full text separately
+ * for parsing; this only bounds what is kept for display.
+ */
+export function appendCappedText(current, addition, maxChars) {
+  const base = typeof current === 'string' ? current : ''
+  const extra = typeof addition === 'string' ? addition : ''
+  if (extra.length === 0) return { text: base, truncated: false }
+  if (!Number.isInteger(maxChars) || maxChars <= 0) return { text: '', truncated: true }
+  // Code points never outnumber UTF-16 code units, so this common path is safe.
+  if (base.length + extra.length <= maxChars) return { text: base + extra, truncated: false }
+  let count = 0
+  for (const _char of base) count += 1
+  if (count >= maxChars) return { text: base, truncated: true }
+  let next = base
+  let truncated = false
+  for (const char of extra) {
+    if (count >= maxChars) {
+      truncated = true
+      break
+    }
+    next += char
+    count += 1
+  }
+  return { text: next, truncated }
 }

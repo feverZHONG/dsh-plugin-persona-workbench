@@ -63,7 +63,7 @@
         return normalizePayload(payload)
       }
 
-      async function requestAiProgress(path, input, onProgress, signal) {
+      async function requestAiProgress(path, input, handlers, signal) {
         let response
         try {
           response = await fetch(path, {
@@ -79,8 +79,7 @@
           if (signal?.aborted || (error && error.name === 'AbortError')) throw errorWithCode('ai-cancelled')
           throw errorWithCode('ai-connection-lost')
         }
-        const text = await readAiProgressResponse(response, onProgress, signal)
-        return { text }
+        return await readAiProgressResponse(response, handlers, signal)
       }
 
       async function requestAudition(input, handlers, signal) {

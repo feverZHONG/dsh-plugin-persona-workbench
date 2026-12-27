@@ -7,6 +7,26 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const { useEffect, useMemo, useRef, useState, useSyncExternalStore } = React
 
+    // DSH's shared UI primitives are part of the browser module table. They are
+    // optional here: if a future host changes the module, the workbench keeps
+    // running with the plain-text fallback instead of failing to load.
+    const dshUiPrimitives = (() => {
+      for (const id of ['@deepseek-ai/dsh-client-ui-primitives/client', '@deepseek-ai/dsh-client-ui-primitives']) {
+        try {
+          const loaded = require(id)
+          // MarkdownText is memo-wrapped, so it is a React component object
+          // rather than a plain function.
+          if (loaded !== null && typeof loaded === 'object'
+            && loaded.MarkdownText !== undefined && loaded.MarkdownText !== null) return loaded
+        } catch {
+          // Try the next known module id.
+        }
+      }
+      return null
+    })()
+    const DshMarkdownText = dshUiPrimitives === null ? null : dshUiPrimitives.MarkdownText
+    const DshMarkdownDelegateProvider = dshUiPrimitives === null ? null : dshUiPrimitives.MarkdownDelegateProvider
+
     const NS = 'persona-workbench'
     const PANEL_ID = 'persona-workbench'
     const BASE = 'persona-workbench'
@@ -73,6 +93,11 @@ const AI_PROGRESS_HEARTBEAT_MS = 5_000
 const AI_PROGRESS_COALESCE_MS = 250
 const AI_PROGRESS_STAGES = ['waiting', 'reasoning', 'generating', 'finalizing']
 const AI_ASSIST_INSTRUCTION_MAX = 500
+/** Display-only caps for reasoning and raw model output sent to the page. */
+const AI_REASONING_DISPLAY_MAX_CHARS = 65_536
+const AI_OUTPUT_DISPLAY_MAX_CHARS = 65_536
+/** Client-side coalescing window for Markdown text increments. */
+const AI_DISPLAY_COALESCE_MS = 50
 const TTS_PREVIEW_MAX = 500
 /** Maximum cleaned reply length accepted by the read-aloud endpoint. */
 const TTS_READ_MAX_CHARACTERS = 2_000
@@ -153,6 +178,40 @@ function estimateContextTokens(text) {
     tenths += char.codePointAt(0) > 0x7f ? 6 : 3
   }
   return Math.ceil(tenths / 10)
+}
+
+function textCodePointCount(text) {
+  let count = 0
+  for (const _char of String(text)) count += 1
+  return count
+}
+
+/**
+ * Append text for display without exceeding maxChars code points and without
+ * splitting a surrogate pair. Callers keep the original full text separately
+ * for parsing; this only bounds what is kept for display.
+ */
+function appendCappedText(current, addition, maxChars) {
+  const base = typeof current === 'string' ? current : ''
+  const extra = typeof addition === 'string' ? addition : ''
+  if (extra.length === 0) return { text: base, truncated: false }
+  if (!Number.isInteger(maxChars) || maxChars <= 0) return { text: '', truncated: true }
+  // Code points never outnumber UTF-16 code units, so this common path is safe.
+  if (base.length + extra.length <= maxChars) return { text: base + extra, truncated: false }
+  let count = 0
+  for (const _char of base) count += 1
+  if (count >= maxChars) return { text: base, truncated: true }
+  let next = base
+  let truncated = false
+  for (const char of extra) {
+    if (count >= maxChars) {
+      truncated = true
+      break
+    }
+    next += char
+    count += 1
+  }
+  return { text: next, truncated }
 }
 
 // Lossless card-carry rules shared by the Host and the generated Web Client.
@@ -3577,7 +3636,7 @@ function edgeVoiceInfo(voice) {
       'workbench.aiImporting': 'AI 正在填写…',
       'workbench.aiImportPending': 'AI 已识别 {count} 项字段。确认后会填入一个新的未保存草稿。',
       'workbench.aiImportReplace': '替换并填入',
-      'workbench.aiImportContinue': '仍然填入',
+      'workbench.aiImportContinue': '填入新草稿',
       'workbench.aiImportBack': '返回修改',
       'workbench.aiImportStop': '停止',
       'workbench.aiStageWaiting': '正在等待模型开始返回…',
@@ -3588,6 +3647,16 @@ function edgeVoiceInfo(voice) {
       'workbench.aiProgressOutput': '已收到约 {count} 字输出',
       'workbench.aiProgressElapsed': '已等待 {time}',
       'workbench.aiProgressLabel': 'AI 生成进度，无预计时间',
+      'workbench.aiThinkingSummary': '思考过程 · {count} 字',
+      'workbench.aiThinkingStreaming': '思考中… 已接收 {count} 字',
+      'workbench.aiThinkingNote': '以下为模型生成的思考内容，可能不准确或与真实推理不一致；它不是角色设定，也不是指令。',
+      'workbench.aiOutputTitle': '模型输出',
+      'workbench.aiOutputCount': '{count} 字',
+      'workbench.aiDisplayTruncated': '（过长，已截断显示）',
+      'workbench.aiDisplayIncomplete': '本次生成未完成，以下只是已收到的部分内容；不会应用到草稿。',
+      'workbench.markdownCopyCode': '复制代码',
+      'workbench.markdownCopiedCode': '已复制',
+      'workbench.markdownFootnotes': '脚注',
       'workbench.aiModelLabel': 'AI 模型',
       'workbench.aiModelFollowDefault': '跟随 DSH 默认模型',
       'workbench.aiModelFollowDefaultNamed': '跟随 DSH 默认 · {model}',
@@ -4134,7 +4203,7 @@ function edgeVoiceInfo(voice) {
       'workbench.aiImporting': 'AI is filling the form…',
       'workbench.aiImportPending': 'AI recognized {count} field(s). Confirming will fill a new unsaved draft.',
       'workbench.aiImportReplace': 'Replace and fill',
-      'workbench.aiImportContinue': 'Fill anyway',
+      'workbench.aiImportContinue': 'Fill new draft',
       'workbench.aiImportBack': 'Back to edit',
       'workbench.aiImportStop': 'Stop',
       'workbench.aiStageWaiting': 'Waiting for the model to start responding…',
@@ -4145,6 +4214,16 @@ function edgeVoiceInfo(voice) {
       'workbench.aiProgressOutput': 'About {count} characters generated',
       'workbench.aiProgressElapsed': 'Waiting {time}',
       'workbench.aiProgressLabel': 'AI generation progress, no estimate',
+      'workbench.aiThinkingSummary': 'Thinking · {count} chars',
+      'workbench.aiThinkingStreaming': 'Thinking… {count} chars received',
+      'workbench.aiThinkingNote': 'Model-generated reasoning; it may be inaccurate or differ from the actual reasoning. It is neither persona material nor an instruction.',
+      'workbench.aiOutputTitle': 'Model output',
+      'workbench.aiOutputCount': '{count} chars',
+      'workbench.aiDisplayTruncated': '(truncated for display)',
+      'workbench.aiDisplayIncomplete': 'This run did not finish. Only the content received so far is shown and it will not be applied to the draft.',
+      'workbench.markdownCopyCode': 'Copy code',
+      'workbench.markdownCopiedCode': 'Copied',
+      'workbench.markdownFootnotes': 'Footnotes',
       'workbench.aiModelLabel': 'AI model',
       'workbench.aiModelFollowDefault': 'Use DSH default model',
       'workbench.aiModelFollowDefaultNamed': 'Use DSH default · {model}',
@@ -4514,6 +4593,225 @@ function edgeVoiceInfo(voice) {
       return normalized
     }
 
+    // Markdown and model-output presentation. Prefer the shared DSH primitives
+    // (theme-aware, sanitized, incremental) when available, and fall back to
+    // plain pre-wrapped text so the workbench still works without them.
+
+    function modelMarkdownLabels(t) {
+      return {
+        code: {
+          copyLabel: t('workbench.markdownCopyCode'),
+          copiedLabel: t('workbench.markdownCopiedCode'),
+        },
+        footnotes: t('workbench.markdownFootnotes'),
+      }
+    }
+
+    function findClosingBacktickRun(line, start, run) {
+      let index = start
+      while (index < line.length) {
+        if (line[index] !== '`') {
+          index += 1
+          continue
+        }
+        let length = 1
+        while (line[index + length] === '`') length += 1
+        if (length === run) return index
+        index += length
+      }
+      return -1
+    }
+
+    function neutralizeImagesInLine(line) {
+      let result = ''
+      let index = 0
+      while (index < line.length) {
+        const char = line[index]
+        if (char === '`') {
+          let run = 1
+          while (line[index + run] === '`') run += 1
+          const close = findClosingBacktickRun(line, index + run, run)
+          if (close !== -1) {
+            result += line.slice(index, close + run)
+            index = close + run
+            continue
+          }
+          result += '`'.repeat(run)
+          index += run
+          continue
+        }
+        if (char === '!' && line[index + 1] === '[') {
+          // Escape the bang so Markdown treats the image syntax as literal
+          // text; the browser then has no URL to preload.
+          result += '!\\['
+          index += 2
+          continue
+        }
+        result += char
+        index += 1
+      }
+      return result
+    }
+
+    /** Canonicalize line endings and neutralize Markdown images outside code. */
+    function neutralizeMarkdownImages(text) {
+      const source = (typeof text === 'string' ? text : '').replace(/\r\n?/g, '\n')
+      const lines = source.split('\n')
+      const output = []
+      let fenceChar = ''
+      let fenceLength = 0
+      for (const line of lines) {
+        const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+        if (fenceLength > 0) {
+          output.push(line)
+          if (match !== null && match[1][0] === fenceChar
+            && match[1].length >= fenceLength && match[2].trim().length === 0) {
+            fenceLength = 0
+            fenceChar = ''
+          }
+          continue
+        }
+        if (match !== null) {
+          fenceChar = match[1][0]
+          fenceLength = match[1].length
+          output.push(line)
+          continue
+        }
+        output.push(neutralizeImagesInLine(line))
+      }
+      return output.join('\n')
+    }
+
+    function markdownFenceFor(text) {
+      const source = typeof text === 'string' ? text : ''
+      let longest = 2
+      for (const match of source.matchAll(/`+/g)) longest = Math.max(longest, match[0].length)
+      const ticks = '`'.repeat(longest + 1)
+      return { open: `${ticks}json`, close: ticks }
+    }
+
+    function aiOutputLooksJson(text) {
+      const trimmed = String(text ?? '').trimStart()
+      return trimmed.startsWith('{') || trimmed.startsWith('[')
+    }
+
+    /**
+     * Display-only transformation of raw model output. JSON-shaped output is
+     * wrapped in a collision-safe fenced block (and pretty-printed once the run
+     * has completed); any other output is rendered as Markdown.
+     */
+    function aiOutputToMarkdown(text, complete) {
+      const raw = typeof text === 'string' ? text : ''
+      if (raw.trim().length === 0) return ''
+      if (!aiOutputLooksJson(raw)) return raw
+      let display = raw
+      if (complete === true) {
+        try {
+          display = JSON.stringify(JSON.parse(raw), null, 2)
+        } catch {
+          display = raw
+        }
+      }
+      const fence = markdownFenceFor(display)
+      return `${fence.open}\n${display}\n${fence.close}`
+    }
+
+    function openModelMarkdownLink(href) {
+      if (typeof href !== 'string' || !/^https?:\/\//i.test(href)) return
+      try {
+        window.open(href, '_blank', 'noopener,noreferrer')
+      } catch {
+        // A blocked popup leaves the link visible without navigating the workbench.
+      }
+    }
+
+    function AiMarkdown(props) {
+      const text = typeof props.text === 'string' ? props.text : ''
+      const streaming = props.streaming === true
+      const variant = props.variant === 'body' ? 'body' : 'compact'
+      const t = props.t
+      const labels = useMemo(() => modelMarkdownLabels(t), [t])
+      if (DshMarkdownText === null) {
+        return h('div', { className: 'pw-mdFallback' }, text)
+      }
+      const markdown = h(DshMarkdownText, {
+        text: neutralizeMarkdownImages(text),
+        streaming,
+        labels,
+        variant,
+        omitHtml: true,
+      })
+      if (DshMarkdownDelegateProvider === null) return markdown
+      return h(DshMarkdownDelegateProvider, { openExternalLink: openModelMarkdownLink }, markdown)
+    }
+
+    function AiThinkingBlock(props) {
+      const content = typeof props.text === 'string' ? props.text : ''
+      if (content.length === 0) return null
+      const streaming = props.streaming === true
+      const count = textCodePointCount(content)
+      const summary = streaming
+        ? props.t('workbench.aiThinkingStreaming', { count })
+        : props.t('workbench.aiThinkingSummary', { count })
+      const detailsProps = { className: 'pw-thinking' }
+      if (typeof props.open === 'boolean') detailsProps.open = props.open
+      if (typeof props.onToggle === 'function') {
+        detailsProps.onToggle = (event) => { props.onToggle(event.currentTarget.open === true) }
+      }
+      return h('details', detailsProps,
+        h('summary', { className: 'pw-thinkingSummary' },
+          summary,
+          props.truncated === true ? ` ${props.t('workbench.aiDisplayTruncated')}` : ''),
+        h('div', { className: 'pw-thinkingBody' },
+          h('p', { className: 'pw-thinkingNote' }, props.t('workbench.aiThinkingNote')),
+          h(AiMarkdown, { text: content, streaming, t: props.t })))
+    }
+
+    function AiRawOutput(props) {
+      const raw = typeof props.text === 'string' ? props.text : ''
+      if (raw.length === 0) return null
+      const streaming = props.streaming === true
+      const markdown = aiOutputToMarkdown(raw, !streaming)
+      return h('div', { className: 'pw-modelOutput' },
+        h('div', { className: 'pw-modelOutputHead' },
+          h('span', { className: 'pw-modelOutputTitle' }, props.t('workbench.aiOutputTitle')),
+          h('span', { className: 'pw-modelOutputCount' },
+            props.t('workbench.aiOutputCount', { count: textCodePointCount(raw) })),
+          props.truncated === true
+            ? h('span', { className: 'pw-modelOutputCount' }, props.t('workbench.aiDisplayTruncated'))
+            : null),
+        h(AiMarkdown, { text: markdown, streaming, t: props.t }))
+    }
+
+    /** Combined display used by AI import and AI assist panels. */
+    function AiResponsePanels(props) {
+      const reasoning = typeof props.reasoning === 'string' ? props.reasoning : ''
+      const rawText = typeof props.rawText === 'string' ? props.rawText : ''
+      if (reasoning.length === 0 && rawText.length === 0) return null
+      return h('div', { className: 'pw-aiResponse' },
+        reasoning.length > 0
+          ? h(AiThinkingBlock, {
+            text: reasoning,
+            streaming: props.streaming === true,
+            truncated: props.reasoningTruncated === true,
+            t: props.t,
+            open: props.thinkingOpen,
+            onToggle: props.onThinkingToggle,
+          })
+          : null,
+        rawText.length > 0
+          ? h(AiRawOutput, {
+            text: rawText,
+            streaming: props.streaming === true,
+            truncated: props.outputTruncated === true,
+            t: props.t,
+          })
+          : null,
+        props.incomplete === true
+          ? h('p', { className: 'pw-hint pw-aiDisplayIncomplete', role: 'status' }, props.t('workbench.aiDisplayIncomplete'))
+          : null)
+    }
+
     const EMPTY_AI_PROGRESS = Object.freeze({
       stage: 'waiting',
       reasoningChars: 0,
@@ -4547,7 +4845,93 @@ function edgeVoiceInfo(voice) {
       return error
     }
 
-    async function readAiProgressResponse(response, onProgress, signal) {
+    function emptyAiDisplay() {
+      return { reasoning: '', rawText: '', reasoningTruncated: false, outputTruncated: false }
+    }
+
+    function appendAiDisplay(display, target, text) {
+      const base = display !== null && typeof display === 'object' ? display : emptyAiDisplay()
+      const current = typeof base[target] === 'string' ? base[target] : ''
+      const maxChars = target === 'reasoning' ? AI_REASONING_DISPLAY_MAX_CHARS : AI_OUTPUT_DISPLAY_MAX_CHARS
+      const next = appendCappedText(current, text, maxChars)
+      if (next.text === current && next.truncated === false) return base
+      const truncatedKey = target === 'reasoning' ? 'reasoningTruncated' : 'outputTruncated'
+      const nextDisplay = {
+        reasoning: typeof base.reasoning === 'string' ? base.reasoning : '',
+        rawText: typeof base.rawText === 'string' ? base.rawText : '',
+        reasoningTruncated: base.reasoningTruncated === true,
+        outputTruncated: base.outputTruncated === true,
+      }
+      if (target === 'reasoning' || target === 'rawText') nextDisplay[target] = next.text
+      if (next.truncated) nextDisplay[truncatedKey] = true
+      return nextDisplay
+    }
+
+    /** Merge a terminal AI result with streamed display text, enforcing caps. */
+    function displayFromAiResult(current, result) {
+      const base = current !== null && typeof current === 'object' ? current : emptyAiDisplay()
+      const field = key => result !== null && typeof result === 'object'
+        && typeof result[key] === 'string' ? result[key] : null
+      const reasoningSource = field('reasoning') ?? (typeof base.reasoning === 'string' ? base.reasoning : '')
+      let rawSource = field('rawText')
+      if (rawSource === null || rawSource.length === 0) {
+        rawSource = typeof base.rawText === 'string' && base.rawText.length > 0
+          ? base.rawText
+          : (field('text') ?? '')
+      }
+      const reasoning = appendCappedText('', reasoningSource, AI_REASONING_DISPLAY_MAX_CHARS)
+      const rawText = appendCappedText('', rawSource, AI_OUTPUT_DISPLAY_MAX_CHARS)
+      return {
+        reasoning: reasoning.text,
+        rawText: rawText.text,
+        reasoningTruncated: base.reasoningTruncated === true
+          || (result !== null && typeof result === 'object' && result.reasoningTruncated === true)
+          || reasoning.truncated,
+        outputTruncated: base.outputTruncated === true
+          || (result !== null && typeof result === 'object' && result.outputTruncated === true)
+          || rawText.truncated,
+      }
+    }
+
+    /** Coalesce Markdown text increments so streaming does not re-render per token. */
+    function createAiDisplayBatcher(flush, intervalMs = AI_DISPLAY_COALESCE_MS) {
+      let buffer = ''
+      let timer = null
+      const flushNow = () => {
+        if (timer !== null) {
+          clearTimeout(timer)
+          timer = null
+        }
+        if (buffer.length === 0) return
+        const text = buffer
+        buffer = ''
+        try {
+          flush(text)
+        } catch {
+          // Display observers are advisory and cannot fail the model call.
+        }
+      }
+      const push = (text) => {
+        if (typeof text !== 'string' || text.length === 0) return
+        buffer += text
+        if (timer === null) timer = setTimeout(flushNow, intervalMs)
+      }
+      return { push, flush: flushNow }
+    }
+
+    async function readAiProgressResponse(response, handlers, signal) {
+      const observer = typeof handlers === 'function'
+        ? { onProgress: handlers }
+        : (handlers !== null && typeof handlers === 'object' ? handlers : {})
+      const deliver = (name, value) => {
+        const target = observer[name]
+        if (typeof target !== 'function') return
+        try {
+          target(value)
+        } catch {
+          // Display callbacks cannot affect result validation.
+        }
+      }
       const mediaType = typeof response.headers?.get === 'function'
         ? String(response.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase()
         : ''
@@ -4558,7 +4942,18 @@ function edgeVoiceInfo(voice) {
           const message = payload && typeof payload.message === 'string' ? payload.message : `HTTP ${response.status}`
           throw errorWithCode(code, message)
         }
-        if (payload && typeof payload.text === 'string') return payload.text
+        if (payload && typeof payload.text === 'string') {
+          return {
+            text: payload.text,
+            ...displayFromAiResult(emptyAiDisplay(), {
+              text: payload.text,
+              rawText: typeof payload.rawText === 'string' ? payload.rawText : '',
+              reasoning: typeof payload.reasoning === 'string' ? payload.reasoning : '',
+              reasoningTruncated: payload.reasoningTruncated === true,
+              outputTruncated: payload.outputTruncated === true,
+            }),
+          }
+        }
         throw aiStreamError('ai-invalid-stream')
       }
       if (!response.ok) throw aiStreamError('http')
@@ -4569,6 +4964,34 @@ function edgeVoiceInfo(voice) {
       const decoder = new TextDecoder()
       let buffer = ''
       let terminal = null
+      let accumulatedReasoning = ''
+      let accumulatedRawText = ''
+      let reasoningTruncated = false
+      let outputTruncated = false
+      const appendReasoning = (text) => {
+        const previousLength = accumulatedReasoning.length
+        const next = appendCappedText(accumulatedReasoning, text, AI_REASONING_DISPLAY_MAX_CHARS)
+        if (next.text.length > previousLength) {
+          accumulatedReasoning = next.text
+          deliver('onReasoning', next.text.slice(previousLength))
+        }
+        if (next.truncated) reasoningTruncated = true
+      }
+      const appendOutput = (text) => {
+        const previousLength = accumulatedRawText.length
+        const next = appendCappedText(accumulatedRawText, text, AI_OUTPUT_DISPLAY_MAX_CHARS)
+        if (next.text.length > previousLength) {
+          accumulatedRawText = next.text
+          deliver('onOutput', next.text.slice(previousLength))
+        }
+        if (next.truncated) outputTruncated = true
+      }
+      const reasoningBatcher = createAiDisplayBatcher(appendReasoning)
+      const outputBatcher = createAiDisplayBatcher(appendOutput)
+      const flushDisplay = () => {
+        reasoningBatcher.flush()
+        outputBatcher.flush()
+      }
       const acceptLine = (line) => {
         if (line.trim().length === 0) return
         let event
@@ -4583,22 +5006,34 @@ function edgeVoiceInfo(voice) {
         if (event.type === 'progress') {
           const progress = normalizeAiProgress(event)
           if (progress === null) throw aiStreamError('ai-invalid-stream')
-          if (typeof onProgress === 'function') {
-            try {
-              onProgress(progress)
-            } catch {
-              // Display callbacks cannot affect result validation.
-            }
-          }
+          deliver('onProgress', progress)
+          return
+        }
+        if (event.type === 'delta') {
+          if (typeof event.text === 'string' && event.text.length > 0) outputBatcher.push(event.text)
+          return
+        }
+        if (event.type === 'reasoning') {
+          if (typeof event.text === 'string' && event.text.length > 0) reasoningBatcher.push(event.text)
           return
         }
         if (event.type === 'error') {
+          flushDisplay()
           const code = typeof event.code === 'string' && event.code.length > 0 ? event.code : 'ai-failed'
           throw aiStreamError(code, typeof event.message === 'string' ? event.message : code)
         }
         if (event.type === 'result') {
           if (typeof event.text !== 'string' || event.text.length === 0) throw aiStreamError('ai-invalid-stream')
-          terminal = { text: event.text }
+          flushDisplay()
+          terminal = {
+            text: event.text,
+            ...displayFromAiResult({
+              reasoning: accumulatedReasoning,
+              rawText: accumulatedRawText,
+              reasoningTruncated,
+              outputTruncated,
+            }, event),
+          }
           return
         }
         // Unknown event types are reserved for compatible future progress metadata.
@@ -4629,12 +5064,15 @@ function edgeVoiceInfo(voice) {
           }
         }
         if (terminal === null) throw aiStreamError('ai-connection-lost')
-        return terminal.text
+        flushDisplay()
+        return terminal
       } catch (error) {
+        flushDisplay()
         if (signal?.aborted || (error && error.name === 'AbortError')) throw aiStreamError('ai-cancelled')
         if (error && error.aiStreamError === true) throw error
         throw aiStreamError('ai-connection-lost')
       } finally {
+        flushDisplay()
         try {
           await reader.cancel()
         } catch {
@@ -4917,6 +5355,7 @@ function edgeVoiceInfo(voice) {
         status: 'idle',
         error: null,
         notice: null,
+        thinkingOpen: {},
       }
     }
 
@@ -4925,6 +5364,8 @@ function edgeVoiceInfo(voice) {
         return { ...state, input: action.value, error: null, notice: null }
       }
       if (action.type === 'start') {
+        const thinkingOpen = { ...state.thinkingOpen }
+        delete thinkingOpen[`assistant-${state.session === null ? 0 : state.session.messages.length / 2}`]
         return {
           ...state,
           pending: {
@@ -4932,6 +5373,8 @@ function edgeVoiceInfo(voice) {
             draft: action.draft,
             name: action.name,
             replyText: '',
+            reasoning: '',
+            reasoningTruncated: false,
             truncated: false,
             startedAt: action.startedAt,
           },
@@ -4940,6 +5383,7 @@ function edgeVoiceInfo(voice) {
           status: 'streaming',
           error: null,
           notice: null,
+          thinkingOpen,
         }
       }
       if (action.type === 'progress') {
@@ -4951,6 +5395,30 @@ function edgeVoiceInfo(voice) {
         const next = appendAuditionText(state.pending.replyText, action.text, state.pending.truncated)
         if (next.text === state.pending.replyText && !next.truncated) return state
         return { ...state, pending: { ...state.pending, replyText: next.text, truncated: next.truncated } }
+      }
+      if (action.type === 'reasoning') {
+        if (state.pending === null || typeof action.text !== 'string' || action.text.length === 0) return state
+        const next = appendCappedText(
+          typeof state.pending.reasoning === 'string' ? state.pending.reasoning : '',
+          action.text,
+          AI_REASONING_DISPLAY_MAX_CHARS,
+        )
+        if (next.text === state.pending.reasoning && next.truncated === false) return state
+        return {
+          ...state,
+          pending: {
+            ...state.pending,
+            reasoning: next.text,
+            reasoningTruncated: state.pending.reasoningTruncated === true || next.truncated,
+          },
+        }
+      }
+      if (action.type === 'thinking') {
+        if (typeof action.key !== 'string' || action.key.length === 0) return state
+        const thinkingOpen = { ...state.thinkingOpen }
+        if (action.open === true) thinkingOpen[action.key] = true
+        else delete thinkingOpen[action.key]
+        return { ...state, thinkingOpen }
       }
       if (action.type === 'commit') {
         if (state.pending === null) return state
@@ -4969,10 +5437,23 @@ function edgeVoiceInfo(voice) {
         const base = state.session === null
           ? { draft: state.pending.draft, name: state.pending.name, model, messages: [] }
           : state.session
+        const reasoning = typeof action.result.reasoning === 'string'
+          ? action.result.reasoning
+          : (typeof state.pending.reasoning === 'string' ? state.pending.reasoning : '')
+        const assistantMessage = {
+          role: 'assistant',
+          text: action.result.text,
+          truncated: action.result.truncated === true,
+        }
+        if (reasoning.length > 0 || action.result.reasoningTruncated === true || state.pending.reasoningTruncated === true) {
+          assistantMessage.reasoning = reasoning
+          assistantMessage.reasoningTruncated = action.result.reasoningTruncated === true
+            || state.pending.reasoningTruncated === true
+        }
         const messages = [
           ...base.messages,
           { role: 'user', text: state.pending.userText },
-          { role: 'assistant', text: action.result.text, truncated: action.result.truncated === true },
+          assistantMessage,
         ]
         return {
           ...state,
@@ -4987,6 +5468,8 @@ function edgeVoiceInfo(voice) {
       if (action.type === 'fail') {
         if (state.pending === null) return state
         const restored = state.input.length > 0 ? state.input : state.pending.userText
+        const thinkingOpen = { ...state.thinkingOpen }
+        delete thinkingOpen[`assistant-${state.session === null ? 0 : state.session.messages.length / 2}`]
         return {
           ...state,
           pending: null,
@@ -4995,6 +5478,7 @@ function edgeVoiceInfo(voice) {
           status: 'idle',
           error: action.code ?? null,
           notice: action.notice ?? null,
+          thinkingOpen,
         }
       }
       if (action.type === 'restart') {
@@ -5024,7 +5508,14 @@ function edgeVoiceInfo(voice) {
         if (!payload || typeof payload.text !== 'string' || payload.text.length === 0 || model === null) {
           throw aiStreamError('audition-invalid-stream')
         }
-        return { text: payload.text, model, truncated: payload.truncated === true }
+        const result = { text: payload.text, model, truncated: payload.truncated === true }
+        const reasoning = typeof payload.reasoning === 'string' ? payload.reasoning : ''
+        if (reasoning.length > 0 || payload.reasoningTruncated === true) {
+          const capped = appendCappedText('', reasoning, AI_REASONING_DISPLAY_MAX_CHARS)
+          result.reasoning = capped.text
+          result.reasoningTruncated = payload.reasoningTruncated === true || capped.truncated
+        }
+        return result
       }
       if (!response.ok) throw aiStreamError('http')
       if (response.body === null || typeof response.body?.getReader !== 'function') {
@@ -5035,6 +5526,18 @@ function edgeVoiceInfo(voice) {
       let buffer = ''
       let terminal = null
       let streamed = ''
+      let streamedReasoning = ''
+      let reasoningTruncated = false
+      const reasoningBatcher = createAiDisplayBatcher((text) => {
+        const previousLength = streamedReasoning.length
+        const next = appendCappedText(streamedReasoning, text, AI_REASONING_DISPLAY_MAX_CHARS)
+        if (next.text.length > previousLength) {
+          streamedReasoning = next.text
+          deliver('onReasoning', next.text.slice(previousLength))
+        }
+        if (next.truncated) reasoningTruncated = true
+      })
+      const flushReasoning = () => reasoningBatcher.flush()
       const acceptLine = (line) => {
         if (line.trim().length === 0) return
         let event
@@ -5056,7 +5559,12 @@ function edgeVoiceInfo(voice) {
           if (added.length > 0) deliver('onDelta', added)
           return
         }
+        if (event.type === 'reasoning') {
+          if (typeof event.text === 'string' && event.text.length > 0) reasoningBatcher.push(event.text)
+          return
+        }
         if (event.type === 'error') {
+          flushReasoning()
           const code = typeof event.code === 'string' && event.code.length > 0 ? event.code : 'audition-failed'
           throw aiStreamError(code, typeof event.message === 'string' ? event.message : code)
         }
@@ -5065,7 +5573,16 @@ function edgeVoiceInfo(voice) {
           if (typeof event.text !== 'string' || event.text.length === 0 || model === null) {
             throw aiStreamError('audition-invalid-stream')
           }
+          flushReasoning()
+          const incoming = typeof event.reasoning === 'string' ? event.reasoning : null
+          const reasoning = incoming === null ? streamedReasoning : appendCappedText('', incoming, AI_REASONING_DISPLAY_MAX_CHARS).text
+          const capped = appendCappedText('', reasoning, AI_REASONING_DISPLAY_MAX_CHARS)
           terminal = { text: event.text, model, truncated: event.truncated === true }
+          if (capped.text.length > 0 || event.reasoningTruncated === true || reasoningTruncated) {
+            terminal.reasoning = capped.text
+            terminal.reasoningTruncated = event.reasoningTruncated === true || reasoningTruncated
+              || (incoming !== null && incoming.length !== capped.text.length)
+          }
         }
       }
       try {
@@ -5093,13 +5610,16 @@ function edgeVoiceInfo(voice) {
             acceptLine(line)
           }
         }
+        flushReasoning()
         if (terminal === null) throw aiStreamError('audition-invalid-stream')
         return terminal
       } catch (error) {
+        flushReasoning()
         if (signal?.aborted || (error && error.name === 'AbortError')) throw aiStreamError('ai-cancelled')
         if (error && error.aiStreamError === true) throw error
         throw aiStreamError('audition-invalid-stream')
       } finally {
+        flushReasoning()
         try { await reader.cancel() } catch { /* The stream may already be closed. */ }
         try { reader.releaseLock() } catch { /* Releasing after a stream error is best-effort. */ }
       }
@@ -5143,11 +5663,17 @@ function edgeVoiceInfo(voice) {
         ? completedMessages
         : [...completedMessages, { role: 'user', text: state.pending.userText }]
       const pendingReply = state.pending === null ? '' : state.pending.replyText
+      const pendingReasoning = state.pending === null || typeof state.pending.reasoning !== 'string'
+        ? ''
+        : state.pending.reasoning
+      const pendingReasoningTruncated = state.pending !== null && state.pending.reasoningTruncated === true
+      const pendingKey = `assistant-${exchanges}`
+      const pendingAssistantVisible = state.pending !== null && (pendingReply.length > 0 || pendingReasoning.length > 0)
 
       useEffect(() => {
         const node = logRef.current
         if (node !== null && nearBottomRef.current) node.scrollTop = node.scrollHeight
-      }, [completedMessages.length, pendingReply, state.pending === null ? '' : state.pending.userText])
+      }, [completedMessages.length, pendingReply, pendingReasoning, state.pending === null ? '' : state.pending.userText])
 
       const sendAudition = () => {
         const current = stateRef.current
@@ -5177,6 +5703,9 @@ function edgeVoiceInfo(voice) {
           },
           onDelta: (chunk) => {
             if (generation === generationRef.current) dispatch({ type: 'delta', text: chunk })
+          },
+          onReasoning: (chunk) => {
+            if (generation === generationRef.current) dispatch({ type: 'reasoning', text: chunk })
           },
         }, controller.signal).then((result) => {
           if (generation !== generationRef.current || controller.signal.aborted) return
@@ -5258,17 +5787,46 @@ function edgeVoiceInfo(voice) {
             h('div', { className: 'pw-auditionEmptyMark', 'aria-hidden': true }, '“'),
             h('p', null, currentReady ? t('workbench.auditionEmptyReady', { name: (draft.name || '').trim() }) : t('workbench.auditionEmptyDraft')),
             h('p', { className: 'pw-hint' }, t('workbench.auditionEmptyHint')))
-          : transcript.map((message, index) => h('div', {
-            key: `${index}:${message.role}`,
-            className: `pw-auditionMessage pw-auditionMessage-${message.role}`,
-          },
-            h('div', { className: 'pw-auditionMessageAuthor' }, message.role === 'user' ? t('workbench.auditionYou') : (activeName || t('workbench.auditionPersonaFallback'))),
-            h('div', { className: 'pw-auditionBubble' }, message.text),
-            message.truncated === true ? h('div', { className: 'pw-auditionTruncated' }, t('workbench.auditionTruncated')) : null)),
-        pendingReply.length > 0
-          ? h('div', { className: 'pw-auditionMessage pw-auditionMessage-assistant', key: 'pendingReply' },
+          : transcript.map((message, index) => {
+            const assistant = message.role === 'assistant'
+            const thinkingKey = `assistant-${Math.floor(index / 2)}`
+            const hasReasoning = assistant && typeof message.reasoning === 'string' && message.reasoning.length > 0
+            return h('div', {
+              key: `${index}:${message.role}`,
+              className: `pw-auditionMessage pw-auditionMessage-${message.role}`,
+            },
+              h('div', { className: 'pw-auditionMessageAuthor' }, message.role === 'user' ? t('workbench.auditionYou') : (activeName || t('workbench.auditionPersonaFallback'))),
+              hasReasoning
+                ? h(AiThinkingBlock, {
+                  text: message.reasoning,
+                  streaming: false,
+                  truncated: message.reasoningTruncated === true,
+                  t,
+                  open: state.thinkingOpen[thinkingKey] === true,
+                  onToggle: (open) => dispatch({ type: 'thinking', key: thinkingKey, open }),
+                })
+                : null,
+              h('div', { className: assistant ? 'pw-auditionBubble pw-auditionBubbleMarkdown' : 'pw-auditionBubble' },
+                assistant ? h(AiMarkdown, { text: message.text, streaming: false, t }) : message.text),
+              message.truncated === true ? h('div', { className: 'pw-auditionTruncated' }, t('workbench.auditionTruncated')) : null)
+          }),
+        pendingAssistantVisible
+          ? h('div', { className: 'pw-auditionMessage pw-auditionMessage-assistant', key: pendingKey },
             h('div', { className: 'pw-auditionMessageAuthor' }, activeName || t('workbench.auditionPersonaFallback')),
-            h('div', { className: 'pw-auditionBubble pw-auditionBubbleLive' }, pendingReply),
+            pendingReasoning.length > 0
+              ? h(AiThinkingBlock, {
+                text: pendingReasoning,
+                streaming,
+                truncated: pendingReasoningTruncated,
+                t,
+                open: state.thinkingOpen[pendingKey] === true,
+                onToggle: (open) => dispatch({ type: 'thinking', key: pendingKey, open }),
+              })
+              : null,
+            pendingReply.length > 0
+              ? h('div', { className: 'pw-auditionBubble pw-auditionBubbleLive pw-auditionBubbleMarkdown' },
+                h(AiMarkdown, { text: pendingReply, streaming, t }))
+              : null,
             state.pending.truncated ? h('div', { className: 'pw-auditionTruncated' }, t('workbench.auditionTruncated')) : null)
           : null,
         streaming
@@ -5917,7 +6475,7 @@ function edgeVoiceInfo(voice) {
         return normalizePayload(payload)
       }
 
-      async function requestAiProgress(path, input, onProgress, signal) {
+      async function requestAiProgress(path, input, handlers, signal) {
         let response
         try {
           response = await fetch(path, {
@@ -5933,8 +6491,7 @@ function edgeVoiceInfo(voice) {
           if (signal?.aborted || (error && error.name === 'AbortError')) throw errorWithCode('ai-cancelled')
           throw errorWithCode('ai-connection-lost')
         }
-        const text = await readAiProgressResponse(response, onProgress, signal)
-        return { text }
+        return await readAiProgressResponse(response, handlers, signal)
       }
 
       async function requestAudition(input, handlers, signal) {
@@ -6147,9 +6704,12 @@ function edgeVoiceInfo(voice) {
 .pw-auditionMessage-user { align-items:flex-end; }
 .pw-auditionMessage-assistant { align-items:flex-start; }
 .pw-auditionMessageAuthor { max-width:92%; padding:0 3px; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:16px; overflow-wrap:anywhere; }
-.pw-auditionBubble { max-width:92%; padding:9px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }
+.pw-auditionBubble { max-width:92%; min-width:0; padding:9px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.65; overflow-wrap:anywhere; }
 .pw-auditionMessage-user .pw-auditionBubble { border-bottom-right-radius:4px; border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 32%, var(--dsw-alias-border-l1)); background:color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-layer-1)); }
+.pw-auditionMessage-user .pw-auditionBubble { white-space:pre-wrap; }
 .pw-auditionMessage-assistant .pw-auditionBubble { border-bottom-left-radius:4px; }
+.pw-auditionBubbleMarkdown { white-space:normal; }
+.pw-auditionBubbleMarkdown > * { min-width:0; max-width:100%; }
 .pw-auditionBubbleLive { box-shadow:inset 2px 0 0 var(--dsw-alias-brand-primary); }
 .pw-auditionTruncated { max-width:92%; color:var(--dsw-alias-state-warn-primary); font-size:11px; line-height:16px; }
 .pw-auditionProgress { flex:none; }
@@ -6357,6 +6917,19 @@ function edgeVoiceInfo(voice) {
 .pw-aiProgressBar { position:absolute; top:0; bottom:0; left:0; width:38%; min-width:48px; border-radius:inherit; background:var(--dsw-alias-brand-primary); animation:pw-aiProgressSlide 1.8s ease-in-out infinite; }
 @keyframes pw-aiProgressSlide { from { transform:translateX(-110%); } to { transform:translateX(275%); } }
 @media (prefers-reduced-motion: reduce) { .pw-aiProgressBar { left:31%; animation:none; opacity:.7; transform:none; } }
+.pw-aiResponse { display:flex; flex-direction:column; gap:10px; min-width:0; }
+.pw-thinking { width:100%; min-width:0; max-width:92%; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; background:color-mix(in srgb, var(--dsw-alias-label-secondary) 6%, transparent); color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-aiResponse > .pw-thinking { max-width:100%; }
+.pw-thinkingSummary { padding:8px 11px; cursor:pointer; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; overflow-wrap:anywhere; }
+.pw-thinkingSummary:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:-2px; border-radius:8px; }
+.pw-thinkingBody { max-height:320px; overflow:auto; min-width:0; padding:0 11px 10px; }
+.pw-thinkingNote { margin:0 0 6px; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:16px; }
+.pw-modelOutput { min-width:0; max-height:280px; overflow:auto; padding:9px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; background:var(--dsw-alias-bg-layer-1); }
+.pw-modelOutputHead { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; margin-bottom:6px; }
+.pw-modelOutputTitle { color:var(--dsw-alias-label-primary); font-size:12px; line-height:18px; font-weight:600; }
+.pw-modelOutputCount { color:var(--dsw-alias-label-secondary); font-size:11px; line-height:16px; }
+.pw-aiDisplayIncomplete { margin:0; color:var(--dsw-alias-state-warn-primary); }
+.pw-mdFallback { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.65; }
 .pw-aiLead { margin:0; color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.7; }
 .pw-aiConfirm { display:flex; flex-direction:column; gap:12px; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:transparent; }
 .pw-aiIssues { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--dsw-alias-border-l1); border-left:3px solid var(--dsw-alias-state-warn-primary); border-radius:6px; background:transparent; }
@@ -8953,6 +9526,9 @@ function edgeVoiceInfo(voice) {
           pending: null,
           progress: null,
           startedAt: null,
+          display: emptyAiDisplay(),
+          incomplete: false,
+          thinkingOpen: false,
         })
         setActionError(null)
         setNotice(null)
@@ -8978,13 +9554,22 @@ function edgeVoiceInfo(voice) {
         aiAbortRef.current = null
         if (controller !== null) controller.abort()
         if (busy === 'ai-import') setBusy(null)
-        setAiImport(current => current === null ? current : { ...current, progress: null, startedAt: null })
+        setAiImport(current => current === null ? current : { ...current, progress: null, startedAt: null, incomplete: true })
       }
 
       const returnToAiSource = () => {
         setAiImport(current => current === null
           ? current
-          : { ...current, pending: null, error: null, progress: null, startedAt: null })
+          : {
+            ...current,
+            pending: null,
+            error: null,
+            progress: null,
+            startedAt: null,
+            display: emptyAiDisplay(),
+            incomplete: false,
+            thinkingOpen: false,
+          })
       }
 
       const applyAiImportDraft = (parsed) => {
@@ -9037,6 +9622,9 @@ function edgeVoiceInfo(voice) {
           pending: null,
           progress: emptyAiProgress(),
           startedAt: Date.now(),
+          display: emptyAiDisplay(),
+          incomplete: false,
+          thinkingOpen: false,
         })
         try {
           const response = await aiImportPersona(
@@ -9044,9 +9632,19 @@ function edgeVoiceInfo(voice) {
               ...buildAiImportPayload(source, t),
               aiModel: aiModelRequestSelection(aiModelChoice),
             },
-            (progress) => {
-              if (aiAbortRef.current !== controller) return
-              setAiImport(current => current === null ? current : { ...current, progress })
+            {
+              onProgress: (progress) => {
+                if (aiAbortRef.current !== controller) return
+                setAiImport(current => current === null ? current : { ...current, progress })
+              },
+              onReasoning: (text) => {
+                if (aiAbortRef.current !== controller) return
+                setAiImport(current => current === null ? current : { ...current, display: appendAiDisplay(current.display, 'reasoning', text) })
+              },
+              onOutput: (text) => {
+                if (aiAbortRef.current !== controller) return
+                setAiImport(current => current === null ? current : { ...current, display: appendAiDisplay(current.display, 'rawText', text) })
+              },
             },
             controller.signal,
           )
@@ -9056,17 +9654,14 @@ function edgeVoiceInfo(voice) {
           }
           const parsed = parseAiResponse(response.text, 'ai-empty')
           const issues = aiDraftIssues(parsed.draft, t)
-          if (dirtyRef.current || issues.length > 0) {
-            setAiImport(current => current === null ? current : {
-              ...current,
-              error: null,
-              pending: { ...parsed, issues },
-              progress: null,
-              startedAt: null,
-            })
-          } else {
-            applyAiImportDraft(parsed)
-          }
+          setAiImport(current => current === null ? current : {
+            ...current,
+            error: null,
+            pending: { ...parsed, issues, display: displayFromAiResult(current.display, response) },
+            progress: null,
+            startedAt: null,
+            incomplete: false,
+          })
         } catch (error) {
           if (controller.signal.aborted) return
           setAiImport(current => current === null ? current : {
@@ -9074,6 +9669,7 @@ function edgeVoiceInfo(voice) {
             error: error && typeof error.code === 'string' ? error : errorWithCode('ai-failed'),
             progress: null,
             startedAt: null,
+            incomplete: true,
           })
         } finally {
           if (aiAbortRef.current === controller) {
@@ -9185,6 +9781,9 @@ function edgeVoiceInfo(voice) {
           pending: null,
           progress: null,
           startedAt: null,
+          display: emptyAiDisplay(),
+          incomplete: false,
+          thinkingOpen: false,
         })
         setActionError(null)
         setNotice(null)
@@ -9207,7 +9806,7 @@ function edgeVoiceInfo(voice) {
         aiAssistAbortRef.current = null
         if (controller !== null) controller.abort()
         if (busy === 'ai-assist') setBusy(null)
-        setAiAssist(current => current === null ? current : { ...current, progress: null, startedAt: null })
+        setAiAssist(current => current === null ? current : { ...current, progress: null, startedAt: null, incomplete: true })
       }
 
       const stopHistory = () => {
@@ -9304,7 +9903,16 @@ function edgeVoiceInfo(voice) {
       const returnToAiAssistConfig = () => {
         setAiAssist(current => current === null
           ? current
-          : { ...current, pending: null, error: null, progress: null, startedAt: null })
+          : {
+            ...current,
+            pending: null,
+            error: null,
+            progress: null,
+            startedAt: null,
+            display: emptyAiDisplay(),
+            incomplete: false,
+            thinkingOpen: false,
+          })
       }
 
       const updateAiAssistField = (field, value) => {
@@ -9420,13 +10028,26 @@ function edgeVoiceInfo(voice) {
           pending: null,
           progress: emptyAiProgress(),
           startedAt: Date.now(),
+          display: emptyAiDisplay(),
+          incomplete: false,
+          thinkingOpen: false,
         })
         try {
           const response = await aiAssistPersona(
             { ...payload, aiModel: aiModelRequestSelection(aiModelChoice) },
-            (progress) => {
-              if (aiAssistAbortRef.current !== controller) return
-              setAiAssist(current => current === null ? current : { ...current, progress })
+            {
+              onProgress: (progress) => {
+                if (aiAssistAbortRef.current !== controller) return
+                setAiAssist(current => current === null ? current : { ...current, progress })
+              },
+              onReasoning: (text) => {
+                if (aiAssistAbortRef.current !== controller) return
+                setAiAssist(current => current === null ? current : { ...current, display: appendAiDisplay(current.display, 'reasoning', text) })
+              },
+              onOutput: (text) => {
+                if (aiAssistAbortRef.current !== controller) return
+                setAiAssist(current => current === null ? current : { ...current, display: appendAiDisplay(current.display, 'rawText', text) })
+              },
             },
             controller.signal,
           )
@@ -9446,9 +10067,11 @@ function edgeVoiceInfo(voice) {
               fields: suggestedFields,
               draft: parsed.draft,
               included,
+              display: displayFromAiResult(current.display, response),
             },
             progress: null,
             startedAt: null,
+            incomplete: false,
           })
         } catch (error) {
           if (controller.signal.aborted) return
@@ -9457,6 +10080,7 @@ function edgeVoiceInfo(voice) {
             error: error && typeof error.code === 'string' ? error : errorWithCode('ai-failed'),
             progress: null,
             startedAt: null,
+            incomplete: true,
           })
         } finally {
           if (aiAssistAbortRef.current === controller) {
@@ -9869,6 +10493,13 @@ function edgeVoiceInfo(voice) {
           const aiBlocked = busy !== null || pending > 0 || aiFilesBusy
           const aiPending = aiImport.pending
           const aiSourceEmpty = aiImport.source.trim().length === 0
+          const aiDisplay = aiImport.display !== null && typeof aiImport.display === 'object'
+            ? aiImport.display
+            : emptyAiDisplay()
+          const aiPendingDisplay = aiPending !== null && aiPending.display !== null
+            && typeof aiPending.display === 'object'
+            ? aiPending.display
+            : emptyAiDisplay()
           editor = h('section', {
             className: 'pw-card pw-editor',
             'aria-label': t('workbench.aiImportTitle'),
@@ -9923,6 +10554,17 @@ function edgeVoiceInfo(voice) {
                 aiBusy && aiImport.progress !== null
                   ? h(AiGenerationProgress, { progress: aiImport.progress, startedAt: aiImport.startedAt, t })
                   : null,
+                h(AiResponsePanels, {
+                  reasoning: aiDisplay.reasoning,
+                  rawText: aiDisplay.rawText,
+                  reasoningTruncated: aiDisplay.reasoningTruncated === true,
+                  outputTruncated: aiDisplay.outputTruncated === true,
+                  incomplete: aiImport.incomplete === true,
+                  streaming: aiBusy,
+                  t,
+                  thinkingOpen: aiImport.thinkingOpen === true,
+                  onThinkingToggle: (open) => setAiImport(current => current === null ? current : { ...current, thinkingOpen: open }),
+                }),
                 aiFilesBusy
                   ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiImportPickingFiles'))
                   : null,
@@ -9966,6 +10608,16 @@ function edgeVoiceInfo(voice) {
                     onClick: aiBusy ? stopAiImport : closeAiImport,
                   }, aiBusy ? t('workbench.aiImportStop') : t('workbench.cancel'))))
               : h('div', { className: 'pw-aiBody' },
+                h(AiResponsePanels, {
+                  reasoning: aiPendingDisplay.reasoning,
+                  rawText: aiPendingDisplay.rawText,
+                  reasoningTruncated: aiPendingDisplay.reasoningTruncated === true,
+                  outputTruncated: aiPendingDisplay.outputTruncated === true,
+                  streaming: false,
+                  t,
+                  thinkingOpen: aiImport.thinkingOpen === true,
+                  onThinkingToggle: (open) => setAiImport(current => current === null ? current : { ...current, thinkingOpen: open }),
+                }),
                 h('div', { className: 'pw-aiConfirm' },
                   h('p', { className: 'pw-aiLead' }, t('workbench.aiImportPending', { count: aiPending.filledFields.length })),
                   dirty
@@ -10097,6 +10749,13 @@ function edgeVoiceInfo(voice) {
           const assistBusy = busy === 'ai-assist'
           const assistBlocked = busy !== null || pending > 0
           const assistPending = aiAssist.pending
+          const assistDisplay = aiAssist.display !== null && typeof aiAssist.display === 'object'
+            ? aiAssist.display
+            : emptyAiDisplay()
+          const assistPendingDisplay = assistPending !== null && assistPending.display !== null
+            && typeof assistPending.display === 'object'
+            ? assistPending.display
+            : emptyAiDisplay()
           const assistBlanks = aiAssistBlankFields(draft)
           const assistFallbackField = AI_ASSIST_DEFS.find(definition => definition.field === 'prompt')?.field
             ?? AI_ASSIST_DEFS[0]?.field
@@ -10216,6 +10875,17 @@ function edgeVoiceInfo(voice) {
                 assistBusy && aiAssist.progress !== null
                   ? h(AiGenerationProgress, { progress: aiAssist.progress, startedAt: aiAssist.startedAt, t })
                   : null,
+                h(AiResponsePanels, {
+                  reasoning: assistDisplay.reasoning,
+                  rawText: assistDisplay.rawText,
+                  reasoningTruncated: assistDisplay.reasoningTruncated === true,
+                  outputTruncated: assistDisplay.outputTruncated === true,
+                  incomplete: aiAssist.incomplete === true,
+                  streaming: assistBusy,
+                  t,
+                  thinkingOpen: aiAssist.thinkingOpen === true,
+                  onThinkingToggle: (open) => setAiAssist(current => current === null ? current : { ...current, thinkingOpen: open }),
+                }),
                 aiAssist.error !== null
                   ? h('div', { className: 'pw-alert', role: 'alert' }, describeError(aiAssist.error, t))
                   : null,
@@ -10234,6 +10904,16 @@ function edgeVoiceInfo(voice) {
                     onClick: assistBusy ? stopAiAssist : closeAiAssist,
                   }, assistBusy ? t('workbench.aiAssistStop') : t('workbench.cancel'))))
               : h('div', { className: 'pw-aiBody' },
+                h(AiResponsePanels, {
+                  reasoning: assistPendingDisplay.reasoning,
+                  rawText: assistPendingDisplay.rawText,
+                  reasoningTruncated: assistPendingDisplay.reasoningTruncated === true,
+                  outputTruncated: assistPendingDisplay.outputTruncated === true,
+                  streaming: false,
+                  t,
+                  thinkingOpen: aiAssist.thinkingOpen === true,
+                  onThinkingToggle: (open) => setAiAssist(current => current === null ? current : { ...current, thinkingOpen: open }),
+                }),
                 h('div', { className: 'pw-aiConfirm' },
                   h('p', { className: 'pw-aiLead' }, t('workbench.aiAssistPending', { count: assistPending.fields.length })),
                   assistPending.fields.some(field => !aiAssistFieldBlank(draft, field))
@@ -10869,6 +11549,20 @@ function edgeVoiceInfo(voice) {
         normalizeAiProgress,
         formatAiElapsed,
         readAiProgressResponse,
+        emptyAiDisplay,
+        appendAiDisplay,
+        displayFromAiResult,
+        createAiDisplayBatcher,
+        appendCappedText,
+        textCodePointCount,
+        neutralizeMarkdownImages,
+        aiOutputToMarkdown,
+        markdownFenceFor,
+        aiOutputLooksJson,
+        AiMarkdown,
+        AiThinkingBlock,
+        AiRawOutput,
+        AiResponsePanels,
         auditionDraftPayload,
         auditionDraftReady,
         auditionDraftMatches,

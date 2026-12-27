@@ -105,6 +105,20 @@ const {
   normalizeAiProgress,
   formatAiElapsed,
   readAiProgressResponse,
+  emptyAiDisplay,
+  appendAiDisplay,
+  displayFromAiResult,
+  createAiDisplayBatcher,
+  appendCappedText,
+  textCodePointCount,
+  neutralizeMarkdownImages,
+  aiOutputToMarkdown,
+  markdownFenceFor,
+  aiOutputLooksJson,
+  AiMarkdown,
+  AiThinkingBlock,
+  AiRawOutput,
+  AiResponsePanels,
   auditionDraftPayload,
   auditionDraftReady,
   auditionDraftMatches,
@@ -1916,7 +1930,10 @@ const ndjsonHeaders = { 'content-type': 'application/x-ndjson; charset=utf-8' }
     seen.push(progress)
     throw new Error('display callbacks cannot fail the result')
   })
-  assert.equal(received, finalText)
+  assert.equal(received.text, finalText)
+  assert.equal(received.rawText, finalText)
+  assert.equal(received.reasoning, '')
+  assert.equal(received.reasoningTruncated, false)
   assert.deepEqual(seen.map(progress => progress.stage), ['waiting', 'reasoning', 'reasoning', 'generating', 'finalizing'])
   assert.equal(seen.at(-1).outputChars, [...finalText].length)
 }
@@ -1940,7 +1957,9 @@ const ndjsonHeaders = { 'content-type': 'application/x-ndjson; charset=utf-8' }
   assert.equal(formatAiElapsed(121), '02:01')
   controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'progress', stage: 'generating', reasoningChars: 0, outputChars: 12 })}\n`))
   controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'result', text: '{"ok":true}' })}\n`))
-  assert.equal(await pending, '{"ok":true}')
+  const pendingResult = await pending
+  assert.equal(pendingResult.text, '{"ok":true}')
+  assert.equal(pendingResult.rawText, '{"ok":true}')
   assert.equal(seen.at(-1).outputChars, 12)
   assert.equal(cancelled, true)
 }
@@ -2000,7 +2019,10 @@ const ndjsonHeaders = { 'content-type': 'application/x-ndjson; charset=utf-8' }
     status: 200,
     headers: { 'content-type': 'application/json; charset=utf-8' },
   })
-  assert.equal(await readAiProgressResponse(legacy), '{"name":"Legacy"}')
+  const legacyResult = await readAiProgressResponse(legacy)
+  assert.equal(legacyResult.text, '{"name":"Legacy"}')
+  assert.equal(legacyResult.rawText, '{"name":"Legacy"}')
+  assert.equal(legacyResult.reasoning, '')
   const missing = new Response(JSON.stringify({ personas: [], selections: {} }), {
     status: 200,
     headers: { 'content-type': 'application/json' },
@@ -2034,7 +2056,9 @@ const ndjsonHeaders = { 'content-type': 'application/x-ndjson; charset=utf-8' }
     const seenImport = []
     const signal = new AbortController().signal
     const aiModel = { provider: 'deepseek', model: 'deepseek-chat' }
-    assert.deepEqual(await store.aiImportPersona({ source: 'm', aiModel }, progress => seenImport.push(progress), signal), { text: '{"ok":true}' })
+    assert.deepEqual(await store.aiImportPersona({ source: 'm', aiModel }, progress => seenImport.push(progress), signal), {
+      text: '{"ok":true}', rawText: '{"ok":true}', reasoning: '', reasoningTruncated: false, outputTruncated: false,
+    })
     assert.equal(seenImport.at(-1).outputChars, 4)
     assert.equal(fetchCalls[0].url, 'persona-workbench/personas/ai-import')
     assert.equal(fetchCalls[0].init.method, 'POST')
@@ -2042,7 +2066,9 @@ const ndjsonHeaders = { 'content-type': 'application/x-ndjson; charset=utf-8' }
     assert.equal(fetchCalls[0].init.headers.accept.includes('application/x-ndjson'), true)
     assert.deepEqual(JSON.parse(fetchCalls[0].init.body).aiModel, aiModel)
     const seenAssist = []
-    assert.deepEqual(await store.aiAssistPersona({ fields: ['name'], aiModel }, progress => seenAssist.push(progress), signal), { text: '{"ok":true}' })
+    assert.deepEqual(await store.aiAssistPersona({ fields: ['name'], aiModel }, progress => seenAssist.push(progress), signal), {
+      text: '{"ok":true}', rawText: '{"ok":true}', reasoning: '', reasoningTruncated: false, outputTruncated: false,
+    })
     assert.equal(seenAssist[0].stage, 'waiting')
     assert.equal(fetchCalls[1].url, 'persona-workbench/personas/ai-assist')
     assert.deepEqual(JSON.parse(fetchCalls[1].init.body).aiModel, aiModel)
@@ -2403,6 +2429,196 @@ function auditionResponse(raw) {
     if (previousFileReader === undefined) delete globalThis.FileReader
     else globalThis.FileReader = previousFileReader
   }
+}
+
+// v2.12.0: reasoning display, Markdown helpers, and capped streaming text.
+{
+  assert.deepEqual(appendCappedText('ab', 'cd', 10), { text: 'abcd', truncated: false })
+  assert.deepEqual(appendCappedText('😀', 'x', 2), { text: '😀x', truncated: false })
+  const cappedEj = appendCappedText('', '😀😀😀', 2)
+  assert.equal(cappedEj.text, '😀😀')
+  assert.equal(cappedEj.truncated, true)
+  assert.equal(textCodePointCount(cappedEj.text), 2)
+  assert.equal(appendCappedText('', 'x', 0).truncated, true)
+  let display = emptyAiDisplay()
+  display = appendAiDisplay(display, 'reasoning', '先想')
+  display = appendAiDisplay(display, 'rawText', '{"a":1}')
+  assert.equal(display.reasoning, '先想')
+  assert.equal(display.rawText, '{"a":1}')
+  assert.equal(display.reasoningTruncated, false)
+  const bigDisplay = appendAiDisplay(emptyAiDisplay(), 'reasoning', 'x'.repeat(65_537))
+  assert.equal(textCodePointCount(bigDisplay.reasoning), 65_536)
+  assert.equal(bigDisplay.reasoningTruncated, true)
+  const merged = displayFromAiResult(display, {
+    text: '{"a":1}', rawText: '{"a":1}', reasoning: '完整思考', reasoningTruncated: false, outputTruncated: false,
+  })
+  assert.equal(merged.reasoning, '完整思考')
+  assert.equal(merged.rawText, '{"a":1}')
+  const legacy = displayFromAiResult(emptyAiDisplay(), { text: '{"ok":true}' })
+  assert.equal(legacy.rawText, '{"ok":true}')
+  assert.equal(legacy.reasoning, '')
+}
+
+{
+  const markdown = [
+    'Before ![alt](https://example.test/a.png) and `![inline](https://example.test/b.png)`.',
+    '```md',
+    '![fenced](https://example.test/c.png)',
+    '```',
+    'After ![ref][pic]',
+  ].join('\n')
+  const neutral = neutralizeMarkdownImages(markdown)
+  assert.ok(neutral.includes('Before !\\[alt](https://example.test/a.png)'))
+  assert.ok(neutral.includes('`![inline](https://example.test/b.png)`'))
+  assert.ok(neutral.includes('![fenced](https://example.test/c.png)'))
+  assert.ok(neutral.includes('After !\\[ref][pic]'))
+  assert.equal(neutralizeMarkdownImages('a\r\nb\r\n'), 'a\nb\n')
+  assert.equal(aiOutputLooksJson('  {"a":1}'), true)
+  assert.equal(aiOutputLooksJson('[1]'), true)
+  assert.equal(aiOutputLooksJson('plain'), false)
+  const pretty = aiOutputToMarkdown('{"a":1}', true)
+  assert.ok(pretty.startsWith('```json\n'))
+  assert.ok(pretty.endsWith('\n```'))
+  assert.deepEqual(JSON.parse(pretty.slice('```json\n'.length, -'\n```'.length)), { a: 1 })
+  const partial = aiOutputToMarkdown('{"a":', false)
+  assert.ok(partial.startsWith('```json\n{"a":\n```'))
+  const tricky = aiOutputToMarkdown(JSON.stringify({ code: '```' }), true)
+  assert.ok(tricky.startsWith('````json\n'))
+  assert.ok(tricky.endsWith('\n````'))
+  assert.equal(aiOutputToMarkdown('# Title\n\nText', true), '# Title\n\nText')
+  const fence = markdownFenceFor('a ``` b')
+  assert.equal(fence.open, '````json')
+  assert.equal(fence.close, '````')
+}
+
+{
+  const t = (key, params) => params === undefined ? key : `${key} ${JSON.stringify(params)}`
+  const fallback = AiMarkdown({ text: '# Hi\n\n![x](https://example.test/x.png)', t })
+  assert.equal(fallback.type, 'div')
+  assert.equal(fallback.props.className, 'pw-mdFallback')
+  assert.ok(fallback.children[0].includes('# Hi'))
+  const closed = AiThinkingBlock({ text: '想法', t })
+  assert.equal(closed.type, 'details')
+  assert.equal(Object.prototype.hasOwnProperty.call(closed.props, 'open'), false)
+  const panels = AiResponsePanels({ reasoning: '想法', rawText: '{"a":1}', t })
+  assert.equal(panels.type, 'div')
+  assert.equal(panels.props.className, 'pw-aiResponse')
+  const thought = panels.children.find(child => child && child.type === AiThinkingBlock)
+  const raw = panels.children.find(child => child && child.type === AiRawOutput)
+  assert.ok(thought)
+  assert.ok(raw)
+  assert.equal(thought.props.open, undefined)
+  const opened = AiResponsePanels({ reasoning: '想法', t, thinkingOpen: true, onThinkingToggle() {} })
+  const openThought = opened.children.find(child => child && child.type === AiThinkingBlock)
+  assert.equal(openThought.props.open, true)
+  const incomplete = AiResponsePanels({ reasoning: '想法', t, incomplete: true })
+  assert.ok(incomplete.children.some(child => child && child.type === 'p'
+    && typeof child.props.className === 'string'
+    && child.props.className.includes('pw-aiDisplayIncomplete')))
+  const rawOutput = AiRawOutput({ text: '{"a":1}', streaming: false, t })
+  assert.equal(rawOutput.type, 'div')
+  assert.equal(rawOutput.props.className, 'pw-modelOutput')
+}
+
+{
+  const encoder = new TextEncoder()
+  const raw = [
+    JSON.stringify({ type: 'reasoning', text: '先想' }),
+    JSON.stringify({ type: 'reasoning', text: '再想' }),
+    JSON.stringify({ type: 'delta', text: '{"a":' }),
+    JSON.stringify({ type: 'delta', text: '1}' }),
+    JSON.stringify({
+      type: 'result', text: '{"a":1}', rawText: '{"a":1}', reasoning: '先想再想',
+      reasoningTruncated: false, outputTruncated: false,
+    }),
+  ].join('\n') + '\n'
+  const bytes = encoder.encode(raw)
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, 7))
+      controller.enqueue(bytes.slice(7))
+      controller.close()
+    },
+  }), { status: 200, headers: { 'content-type': 'application/x-ndjson; charset=utf-8' } })
+  const reasoning = []
+  const output = []
+  const result = await readAiProgressResponse(response, {
+    onProgress() {},
+    onReasoning: text => reasoning.push(text),
+    onOutput: text => output.push(text),
+  })
+  assert.equal(result.text, '{"a":1}')
+  assert.equal(result.rawText, '{"a":1}')
+  assert.equal(result.reasoning, '先想再想')
+  assert.equal(reasoning.join(''), '先想再想')
+  assert.equal(output.join(''), '{"a":1}')
+  assert.equal(result.reasoningTruncated, false)
+  assert.equal(result.outputTruncated, false)
+
+  const failed = new Response([
+    JSON.stringify({ type: 'reasoning', text: '部分思考' }),
+    JSON.stringify({ type: 'error', code: 'ai-failed', message: 'failed' }),
+  ].join('\n') + '\n', { status: 200, headers: { 'content-type': 'application/x-ndjson; charset=utf-8' } })
+  const partialReasoning = []
+  await assert.rejects(
+    readAiProgressResponse(failed, { onReasoning: text => partialReasoning.push(text) }),
+    error => error.code === 'ai-failed',
+  )
+  assert.equal(partialReasoning.join(''), '部分思考')
+}
+
+{
+  const raw = [
+    JSON.stringify({ type: 'reasoning', text: '先想' }),
+    JSON.stringify({ type: 'reasoning', text: '再想' }),
+    JSON.stringify({ type: 'delta', text: '# 标题' }),
+    JSON.stringify({
+      type: 'result', text: '# 标题', model: { provider: 'deepseek', model: 'chat' }, truncated: false,
+      reasoning: '先想再想', reasoningTruncated: false,
+    }),
+  ].join('\n') + '\n'
+  const thoughts = []
+  const deltas = []
+  const result = await readAuditionResponse(auditionResponse(raw), {
+    onDelta: text => deltas.push(text),
+    onReasoning: text => thoughts.push(text),
+  })
+  assert.equal(result.text, '# 标题')
+  assert.equal(result.reasoning, '先想再想')
+  assert.equal(result.reasoningTruncated, false)
+  assert.equal(thoughts.join(''), '先想再想')
+  assert.equal(deltas.join(''), '# 标题')
+}
+
+{
+  const model = { provider: 'deepseek', model: 'chat' }
+  let state = emptyAuditionState()
+  state = auditionReducer(state, { type: 'start', userText: 'Hi', draft: { name: 'Mira' }, name: 'Mira', startedAt: 1 })
+  state = auditionReducer(state, { type: 'reasoning', text: '思考中' })
+  state = auditionReducer(state, { type: 'delta', text: '# 回复' })
+  assert.equal(state.pending.reasoning, '思考中')
+  state = auditionReducer(state, { type: 'thinking', key: 'assistant-0', open: true })
+  assert.equal(state.thinkingOpen['assistant-0'], true)
+  state = auditionReducer(state, {
+    type: 'commit',
+    result: { text: '# 回复', model, truncated: false, reasoning: '思考中', reasoningTruncated: false },
+  })
+  assert.equal(state.session.messages[1].reasoning, '思考中')
+  assert.equal(state.session.messages[1].text, '# 回复')
+  assert.equal(state.thinkingOpen['assistant-0'], true)
+  state = auditionReducer(state, { type: 'start', userText: 'Retry', draft: { name: 'Mira' }, name: 'Mira', startedAt: 2 })
+  state = auditionReducer(state, { type: 'thinking', key: 'assistant-1', open: true })
+  state = auditionReducer(state, { type: 'reasoning', text: 'partial' })
+  state = auditionReducer(state, { type: 'fail', restoreInput: true })
+  assert.equal(state.thinkingOpen['assistant-1'] === true, false)
+  assert.equal(state.thinkingOpen['assistant-0'], true)
+  state = auditionReducer(state, { type: 'restart' })
+  assert.deepEqual(state.thinkingOpen, {})
+  assert.equal(clientSource.includes('previous.map(message => ({ role: message.role, text: message.text }))'), true)
+  const reasoningPayload = buildAiAssistPayload(
+    { ...template.draft, reasoning: 'SECRET-REASONING' }, ['appearance'], 'fill', '', key => key,
+  )
+  assert.equal(JSON.stringify(reasoningPayload).includes('SECRET-REASONING'), false)
 }
 
 console.log('client tests passed')

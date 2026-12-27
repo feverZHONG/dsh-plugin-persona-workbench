@@ -105,10 +105,11 @@ assert.equal((embeddedClose.match(/<\/system-reminder>/g) || []).length, 1)
 assert.ok(embeddedClose.includes('<\\/system-reminder>'))
 assert.ok(embeddedClose.endsWith('</system-reminder>'))
 
-// Successful streaming response: visible deltas only, reasoning is not exposed.
+// Successful streaming response: visible text and display-only reasoning are separated.
 let seen
 const progress = []
 const deltas = []
+const reasoningDeltas = []
 const result = await runAudition(context({
   llm: fakeLlm([
     { type: 'block-start', index: 0, blockType: 'reasoning' },
@@ -120,8 +121,15 @@ const result = await runAudition(context({
     { type: 'block-end', index: 1, block: { type: 'text', text: 'Hello.' } },
     finish('stop'),
   ], options => { seen = options }),
-}), base, { onProgress: event => progress.push(event), onDelta: text => deltas.push(text) })
+}), base, {
+  onProgress: event => progress.push(event),
+  onDelta: text => deltas.push(text),
+  onReasoning: text => reasoningDeltas.push(text),
+})
 assert.equal(result.text, 'Hello.')
+assert.equal(result.reasoning, 'private thought')
+assert.equal(result.reasoningTruncated, false)
+assert.deepEqual(reasoningDeltas, ['private thought'])
 assert.deepEqual(result.model, { provider: 'dsh-default', model: 'default-chat' })
 assert.equal(result.truncated, false)
 assert.deepEqual(deltas, ['Hel', 'lo.'])
@@ -148,6 +156,29 @@ const fallback = await runAudition(context({
 }), base, { onDelta: text => fallbackDeltas.push(text) })
 assert.equal(fallback.text, 'Whole reply.')
 assert.deepEqual(fallbackDeltas, ['Whole reply.'])
+
+// Reasoning sent only as a completed block is still captured for display.
+const blockReasoning = []
+const blockOnly = await runAudition(context({ llm: fakeLlm([
+  { type: 'block-end', index: 0, block: { type: 'reasoning', text: 'Whole thought.' } },
+  { type: 'block-end', index: 1, block: { type: 'text', text: 'Whole reply.' } },
+  finish('stop'),
+]) }), base, { onReasoning: text => blockReasoning.push(text) })
+assert.equal(blockOnly.reasoning, 'Whole thought.')
+assert.deepEqual(blockReasoning, ['Whole thought.'])
+
+// Display-only reasoning is capped without affecting visible text or counts.
+const hugeReasoningText = '想'.repeat(65_537)
+const hugeReasoningDeltas = []
+const hugeReasoning = await runAudition(context({ llm: fakeLlm([
+  { type: 'reasoning-delta', index: 0, text: hugeReasoningText },
+  { type: 'text-delta', index: 1, text: 'Short answer.' },
+  finish('stop'),
+]) }), base, { onReasoning: text => hugeReasoningDeltas.push(text) })
+assert.equal([...hugeReasoning.reasoning].length, 65_536)
+assert.equal(hugeReasoning.reasoningTruncated, true)
+assert.equal(hugeReasoningDeltas.join(''), hugeReasoning.reasoning)
+assert.equal(hugeReasoning.text, 'Short answer.')
 
 // Reasoning uses the same output budget. A reasoning-only max-token finish has
 // its own diagnosis; visible text after some reasoning is still preserved.

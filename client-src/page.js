@@ -878,6 +878,9 @@
           pending: null,
           progress: null,
           startedAt: null,
+          display: emptyAiDisplay(),
+          incomplete: false,
+          thinkingOpen: false,
         })
         setActionError(null)
         setNotice(null)
@@ -903,13 +906,22 @@
         aiAbortRef.current = null
         if (controller !== null) controller.abort()
         if (busy === 'ai-import') setBusy(null)
-        setAiImport(current => current === null ? current : { ...current, progress: null, startedAt: null })
+        setAiImport(current => current === null ? current : { ...current, progress: null, startedAt: null, incomplete: true })
       }
 
       const returnToAiSource = () => {
         setAiImport(current => current === null
           ? current
-          : { ...current, pending: null, error: null, progress: null, startedAt: null })
+          : {
+            ...current,
+            pending: null,
+            error: null,
+            progress: null,
+            startedAt: null,
+            display: emptyAiDisplay(),
+            incomplete: false,
+            thinkingOpen: false,
+          })
       }
 
       const applyAiImportDraft = (parsed) => {
@@ -962,6 +974,9 @@
           pending: null,
           progress: emptyAiProgress(),
           startedAt: Date.now(),
+          display: emptyAiDisplay(),
+          incomplete: false,
+          thinkingOpen: false,
         })
         try {
           const response = await aiImportPersona(
@@ -969,9 +984,19 @@
               ...buildAiImportPayload(source, t),
               aiModel: aiModelRequestSelection(aiModelChoice),
             },
-            (progress) => {
-              if (aiAbortRef.current !== controller) return
-              setAiImport(current => current === null ? current : { ...current, progress })
+            {
+              onProgress: (progress) => {
+                if (aiAbortRef.current !== controller) return
+                setAiImport(current => current === null ? current : { ...current, progress })
+              },
+              onReasoning: (text) => {
+                if (aiAbortRef.current !== controller) return
+                setAiImport(current => current === null ? current : { ...current, display: appendAiDisplay(current.display, 'reasoning', text) })
+              },
+              onOutput: (text) => {
+                if (aiAbortRef.current !== controller) return
+                setAiImport(current => current === null ? current : { ...current, display: appendAiDisplay(current.display, 'rawText', text) })
+              },
             },
             controller.signal,
           )
@@ -981,17 +1006,14 @@
           }
           const parsed = parseAiResponse(response.text, 'ai-empty')
           const issues = aiDraftIssues(parsed.draft, t)
-          if (dirtyRef.current || issues.length > 0) {
-            setAiImport(current => current === null ? current : {
-              ...current,
-              error: null,
-              pending: { ...parsed, issues },
-              progress: null,
-              startedAt: null,
-            })
-          } else {
-            applyAiImportDraft(parsed)
-          }
+          setAiImport(current => current === null ? current : {
+            ...current,
+            error: null,
+            pending: { ...parsed, issues, display: displayFromAiResult(current.display, response) },
+            progress: null,
+            startedAt: null,
+            incomplete: false,
+          })
         } catch (error) {
           if (controller.signal.aborted) return
           setAiImport(current => current === null ? current : {
@@ -999,6 +1021,7 @@
             error: error && typeof error.code === 'string' ? error : errorWithCode('ai-failed'),
             progress: null,
             startedAt: null,
+            incomplete: true,
           })
         } finally {
           if (aiAbortRef.current === controller) {
@@ -1110,6 +1133,9 @@
           pending: null,
           progress: null,
           startedAt: null,
+          display: emptyAiDisplay(),
+          incomplete: false,
+          thinkingOpen: false,
         })
         setActionError(null)
         setNotice(null)
@@ -1132,7 +1158,7 @@
         aiAssistAbortRef.current = null
         if (controller !== null) controller.abort()
         if (busy === 'ai-assist') setBusy(null)
-        setAiAssist(current => current === null ? current : { ...current, progress: null, startedAt: null })
+        setAiAssist(current => current === null ? current : { ...current, progress: null, startedAt: null, incomplete: true })
       }
 
       const stopHistory = () => {
@@ -1229,7 +1255,16 @@
       const returnToAiAssistConfig = () => {
         setAiAssist(current => current === null
           ? current
-          : { ...current, pending: null, error: null, progress: null, startedAt: null })
+          : {
+            ...current,
+            pending: null,
+            error: null,
+            progress: null,
+            startedAt: null,
+            display: emptyAiDisplay(),
+            incomplete: false,
+            thinkingOpen: false,
+          })
       }
 
       const updateAiAssistField = (field, value) => {
@@ -1345,13 +1380,26 @@
           pending: null,
           progress: emptyAiProgress(),
           startedAt: Date.now(),
+          display: emptyAiDisplay(),
+          incomplete: false,
+          thinkingOpen: false,
         })
         try {
           const response = await aiAssistPersona(
             { ...payload, aiModel: aiModelRequestSelection(aiModelChoice) },
-            (progress) => {
-              if (aiAssistAbortRef.current !== controller) return
-              setAiAssist(current => current === null ? current : { ...current, progress })
+            {
+              onProgress: (progress) => {
+                if (aiAssistAbortRef.current !== controller) return
+                setAiAssist(current => current === null ? current : { ...current, progress })
+              },
+              onReasoning: (text) => {
+                if (aiAssistAbortRef.current !== controller) return
+                setAiAssist(current => current === null ? current : { ...current, display: appendAiDisplay(current.display, 'reasoning', text) })
+              },
+              onOutput: (text) => {
+                if (aiAssistAbortRef.current !== controller) return
+                setAiAssist(current => current === null ? current : { ...current, display: appendAiDisplay(current.display, 'rawText', text) })
+              },
             },
             controller.signal,
           )
@@ -1371,9 +1419,11 @@
               fields: suggestedFields,
               draft: parsed.draft,
               included,
+              display: displayFromAiResult(current.display, response),
             },
             progress: null,
             startedAt: null,
+            incomplete: false,
           })
         } catch (error) {
           if (controller.signal.aborted) return
@@ -1382,6 +1432,7 @@
             error: error && typeof error.code === 'string' ? error : errorWithCode('ai-failed'),
             progress: null,
             startedAt: null,
+            incomplete: true,
           })
         } finally {
           if (aiAssistAbortRef.current === controller) {
@@ -1794,6 +1845,13 @@
           const aiBlocked = busy !== null || pending > 0 || aiFilesBusy
           const aiPending = aiImport.pending
           const aiSourceEmpty = aiImport.source.trim().length === 0
+          const aiDisplay = aiImport.display !== null && typeof aiImport.display === 'object'
+            ? aiImport.display
+            : emptyAiDisplay()
+          const aiPendingDisplay = aiPending !== null && aiPending.display !== null
+            && typeof aiPending.display === 'object'
+            ? aiPending.display
+            : emptyAiDisplay()
           editor = h('section', {
             className: 'pw-card pw-editor',
             'aria-label': t('workbench.aiImportTitle'),
@@ -1848,6 +1906,17 @@
                 aiBusy && aiImport.progress !== null
                   ? h(AiGenerationProgress, { progress: aiImport.progress, startedAt: aiImport.startedAt, t })
                   : null,
+                h(AiResponsePanels, {
+                  reasoning: aiDisplay.reasoning,
+                  rawText: aiDisplay.rawText,
+                  reasoningTruncated: aiDisplay.reasoningTruncated === true,
+                  outputTruncated: aiDisplay.outputTruncated === true,
+                  incomplete: aiImport.incomplete === true,
+                  streaming: aiBusy,
+                  t,
+                  thinkingOpen: aiImport.thinkingOpen === true,
+                  onThinkingToggle: (open) => setAiImport(current => current === null ? current : { ...current, thinkingOpen: open }),
+                }),
                 aiFilesBusy
                   ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiImportPickingFiles'))
                   : null,
@@ -1891,6 +1960,16 @@
                     onClick: aiBusy ? stopAiImport : closeAiImport,
                   }, aiBusy ? t('workbench.aiImportStop') : t('workbench.cancel'))))
               : h('div', { className: 'pw-aiBody' },
+                h(AiResponsePanels, {
+                  reasoning: aiPendingDisplay.reasoning,
+                  rawText: aiPendingDisplay.rawText,
+                  reasoningTruncated: aiPendingDisplay.reasoningTruncated === true,
+                  outputTruncated: aiPendingDisplay.outputTruncated === true,
+                  streaming: false,
+                  t,
+                  thinkingOpen: aiImport.thinkingOpen === true,
+                  onThinkingToggle: (open) => setAiImport(current => current === null ? current : { ...current, thinkingOpen: open }),
+                }),
                 h('div', { className: 'pw-aiConfirm' },
                   h('p', { className: 'pw-aiLead' }, t('workbench.aiImportPending', { count: aiPending.filledFields.length })),
                   dirty
@@ -2022,6 +2101,13 @@
           const assistBusy = busy === 'ai-assist'
           const assistBlocked = busy !== null || pending > 0
           const assistPending = aiAssist.pending
+          const assistDisplay = aiAssist.display !== null && typeof aiAssist.display === 'object'
+            ? aiAssist.display
+            : emptyAiDisplay()
+          const assistPendingDisplay = assistPending !== null && assistPending.display !== null
+            && typeof assistPending.display === 'object'
+            ? assistPending.display
+            : emptyAiDisplay()
           const assistBlanks = aiAssistBlankFields(draft)
           const assistFallbackField = AI_ASSIST_DEFS.find(definition => definition.field === 'prompt')?.field
             ?? AI_ASSIST_DEFS[0]?.field
@@ -2141,6 +2227,17 @@
                 assistBusy && aiAssist.progress !== null
                   ? h(AiGenerationProgress, { progress: aiAssist.progress, startedAt: aiAssist.startedAt, t })
                   : null,
+                h(AiResponsePanels, {
+                  reasoning: assistDisplay.reasoning,
+                  rawText: assistDisplay.rawText,
+                  reasoningTruncated: assistDisplay.reasoningTruncated === true,
+                  outputTruncated: assistDisplay.outputTruncated === true,
+                  incomplete: aiAssist.incomplete === true,
+                  streaming: assistBusy,
+                  t,
+                  thinkingOpen: aiAssist.thinkingOpen === true,
+                  onThinkingToggle: (open) => setAiAssist(current => current === null ? current : { ...current, thinkingOpen: open }),
+                }),
                 aiAssist.error !== null
                   ? h('div', { className: 'pw-alert', role: 'alert' }, describeError(aiAssist.error, t))
                   : null,
@@ -2159,6 +2256,16 @@
                     onClick: assistBusy ? stopAiAssist : closeAiAssist,
                   }, assistBusy ? t('workbench.aiAssistStop') : t('workbench.cancel'))))
               : h('div', { className: 'pw-aiBody' },
+                h(AiResponsePanels, {
+                  reasoning: assistPendingDisplay.reasoning,
+                  rawText: assistPendingDisplay.rawText,
+                  reasoningTruncated: assistPendingDisplay.reasoningTruncated === true,
+                  outputTruncated: assistPendingDisplay.outputTruncated === true,
+                  streaming: false,
+                  t,
+                  thinkingOpen: aiAssist.thinkingOpen === true,
+                  onThinkingToggle: (open) => setAiAssist(current => current === null ? current : { ...current, thinkingOpen: open }),
+                }),
                 h('div', { className: 'pw-aiConfirm' },
                   h('p', { className: 'pw-aiLead' }, t('workbench.aiAssistPending', { count: assistPending.fields.length })),
                   assistPending.fields.some(field => !aiAssistFieldBlank(draft, field))

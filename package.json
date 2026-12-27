@@ -1,9 +1,9 @@
 {
   "name": "@feverZHONG/dsh-plugin-persona-workbench",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "private": true,
   "type": "module",
-  "description": "DSH persona workbench: edit, switch, and preview personas per session; rehearse an unsaved draft; AI import; lossless character cards, voices, and backups. Demo: BV1aQU7z3EPs.",
+  "description": "DSH persona workbench: edit and switch personas per session; Markdown rehearsal with collapsed reasoning, AI import, lossless character cards, voices, and backups. Demo: BV1aQU7z3EPs.",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -45,6 +45,9 @@
     "client": {
       "platform": "web",
       "immediately": true,
+      "external": [
+        "@deepseek-ai/dsh-client-ui-primitives/client"
+      ],
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",

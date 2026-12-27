@@ -120,6 +120,7 @@ export async function apply(ctx) {
                 controller.signal,
                 (progress) => writer.progress(progress),
                 (text) => writer.delta(text),
+                (text) => writer.reasoning(text),
               )
               if (controller.signal.aborted || res.writableEnded) {
                 writer.dispose()
@@ -208,9 +209,9 @@ export async function apply(ctx) {
   registerPostRoute(ROUTES.import, async (body) => {
     return await store.importPersonas(parseImportBody(body))
   }, { maxBodyBytes: MAX_IMPORT_BODY_BYTES })
-  registerPostRoute(ROUTES.aiImport, async (body, signal, onProgress) => await runAiImport(ctx, body, signal, onProgress), { ndjson: true })
-  registerPostRoute(ROUTES.aiAssist, async (body, signal, onProgress) => await runAiAssist(ctx, body, signal, onProgress), { ndjson: true })
-  registerPostRoute(ROUTES.audition, async (body, signal, onProgress, onDelta) => await runAudition(ctx, body, { signal, onProgress, onDelta }), { ndjson: true })
+    registerPostRoute(ROUTES.aiImport, async (body, signal, onProgress, onDelta, onReasoning) => await runAiImport(ctx, body, { signal, onProgress, onDelta, onReasoning }), { ndjson: true })
+    registerPostRoute(ROUTES.aiAssist, async (body, signal, onProgress, onDelta, onReasoning) => await runAiAssist(ctx, body, { signal, onProgress, onDelta, onReasoning }), { ndjson: true })
+    registerPostRoute(ROUTES.audition, async (body, signal, onProgress, onDelta, onReasoning) => await runAudition(ctx, body, { signal, onProgress, onDelta, onReasoning }), { ndjson: true })
   registerPostRoute(ROUTES.aiModels, async () => await listAiModels(ctx), { includeState: false })
   registerPostRoute(ROUTES.ttsPreview, async (body, signal) => await previewSpeech(ctx, body, signal), { includeState: false })
   registerPostRoute(ROUTES.ttsRead, async (body, signal) => await readPersonaMessage(ctx, store, body, signal), { includeState: false })
