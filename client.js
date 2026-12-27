@@ -6791,8 +6791,8 @@ function edgeVoiceInfo(voice) {
 .pw-btn { display:inline-flex; align-items:center; justify-content:center; height:32px; padding:0 12px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l2); border-radius:8px; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; cursor:pointer; white-space:nowrap; }
 .pw-btn:hover:not(:disabled) { background:var(--dsw-alias-bg-layer-2); }
 .pw-btn:disabled { opacity:.5; cursor:default; }
-.pw-btnPrimary { border-color:var(--dsw-alias-brand-primary); background:var(--dsw-alias-brand-primary); color:var(--dsw-alias-bg-base); }
-.pw-btnPrimary:hover:not(:disabled) { background:var(--dsw-alias-brand-primary); opacity:.9; }
+.pw-btnPrimary { border-color:var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary)); background:var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary)); color:var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base)); }
+.pw-btnPrimary:hover:not(:disabled) { background:var(--dsw-alias-button-primary-hover, var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary))); opacity:.9; }
 .pw-btnDanger { border-color:var(--dsw-alias-state-error-primary); color:var(--dsw-alias-state-error-primary); }
 .pw-btn:focus-visible, .pw-row:focus-visible, .pw-link:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
 .pw-alert, .pw-notice { padding:8px 10px; border-radius:8px; font-size:12px; line-height:18px; overflow-wrap:anywhere; }

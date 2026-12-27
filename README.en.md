@@ -6,7 +6,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.12.0 (2026-12-27) readable rehearsal and AI generations**: Audition replies render as Markdown. The model's reasoning for each reply and for AI import / AI assist is collapsed by default and can be expanded. AI result pages keep both the reasoning and the raw model output (JSON shown as a code block) until you confirm. Reasoning and raw output stay in page memory only: they are not sent back to the model and are not written to personas or backups, and remote images inside them are never loaded automatically.
+> **v2.12.1 (2026-12-27) primary-button contrast fix**: fixes invisible labels on primary buttons such as **New persona** under custom themes by using DSH 0.4's semantic button color variables with fallbacks to the older tokens. No other behavior changes.
 >
 > Backup format v13 · Character card extension v4 · Keep the 10 most recent snapshots
 
