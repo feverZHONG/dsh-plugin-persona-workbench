@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { apply } from '../index.js'
+import { apply as applyAi } from '../ai.js'
 import {
   AUDITION_SYSTEM_PROMPT,
   buildAuditionMessages,
@@ -309,7 +309,7 @@ async function routeRuntime() {
   ctx.systemPrompt = { context() { return () => {} } }
   ctx.webServer = { register(route) { routes.set(route.path, route); return () => {} } }
   ctx.provide = () => () => {}
-  await apply(ctx)
+  await applyAi(ctx)
   return routes.get('/persona-workbench/audition/stream')
 }
 const route = await routeRuntime()

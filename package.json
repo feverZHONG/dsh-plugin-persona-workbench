@@ -1,6 +1,6 @@
 {
   "name": "@feverZHONG/dsh-plugin-persona-workbench",
-  "version": "2.13.1",
+  "version": "2.14.0",
   "private": true,
   "type": "module",
   "description": "DSH persona workbench: edit and switch personas per session; Markdown rehearsal with collapsed reasoning, AI import, lossless character cards, voices, and backups. Demo: BV1aQU7z3EPs.",
@@ -19,17 +19,27 @@
   },
   "exports": {
     ".": "./index.js",
+    "./ai": "./ai.js",
+    "./voice": "./voice.js",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg"
+    "./ai/locale/*.json": "./locale/ai/*.json",
+    "./voice/locale/*.json": "./locale/voice/*.json",
+    "./icon": "./icon.svg",
+    "./ai/icon": "./icon.svg",
+    "./voice/icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "ai.js",
+    "voice.js",
     "client.js",
     "lib",
     "shared",
     "cordis.patch.yml",
     "locale/*.json",
+    "locale/ai/*.json",
+    "locale/voice/*.json",
     "icon.svg",
     "README.md",
     "LICENSE",

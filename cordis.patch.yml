@@ -2,3 +2,9 @@
     - id: persona-workbench
       name: '@feverZHONG/dsh-plugin-persona-workbench'
       config: {}
+    - id: persona-workbench-ai
+      name: '@feverZHONG/dsh-plugin-persona-workbench/ai'
+      config: {}
+    - id: persona-workbench-voice
+      name: '@feverZHONG/dsh-plugin-persona-workbench/voice'
+      config: {}

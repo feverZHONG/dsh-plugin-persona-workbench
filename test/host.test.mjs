@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { apply } from '../index.js'
+import { apply as applyCore } from '../index.js'
+import { apply as applyAi } from '../ai.js'
+import { apply as applyVoice } from '../voice.js'
 import { assistantSpeechText } from '../lib/read-aloud.js'
 import { createAiProgressWriter } from '../lib/ai-stream.js'
 import { synthesizeEdgeSpeech, ttsCatalog } from '../lib/tts.js'
@@ -41,6 +43,7 @@ async function createRuntime(storageValue, options = {}) {
   const routes = new Map()
   const contexts = []
   let stored = storageValue
+  const components = options.components ?? ['core', 'ai', 'voice']
   const ctx = {
     __provided: new Map(),
     effect(fn) {
@@ -57,6 +60,7 @@ async function createRuntime(storageValue, options = {}) {
       if (name === 'sessions') return options.sessions
       if (name === 'sessionPersistence') return options.sessionPersistence
       if (name === 'subprocess') return options.subprocess
+      if (name === 'personaWorkbench') return ctx.__provided.get(name)
       return undefined
     },
   }
@@ -91,7 +95,9 @@ async function createRuntime(storageValue, options = {}) {
     ctx.__provided.set(name, value)
     return () => {}
   }
-  await apply(ctx)
+  if (components.includes('core')) await applyCore(ctx)
+  if (components.includes('ai')) await applyAi(ctx)
+  if (components.includes('voice')) await applyVoice(ctx)
   const stateView = () => {
     const value = stored && typeof stored === 'object' ? stored : {}
     return {
@@ -2578,6 +2584,7 @@ assert.equal(result.body.code, 'persona-not-found')
   const avatar = 'data:image/png;base64,AAAA'
   let saved = await request(bridgeRuntime.routes.get(SAVE), 'POST', {
     name: 'Bridge Persona', userAddress: 'you', identity: 'calm companion', prompt: 'Be calm.', avatar,
+    voice: 'edge:zh-CN-XiaoxiaoNeural',
   }, { raw: true })
   assert.equal(saved.status, 200)
   const id = saved.body.savedPersonaId
@@ -2595,6 +2602,14 @@ assert.equal(result.body.code, 'persona-not-found')
   assert.equal(typeof snapshot.contextText, 'string')
   assert.ok(snapshot.contextText.length > 0)
   assert.equal(service.getPersonaSnapshot('missing'), null)
+  assert.equal(service.getSessionVoice('bridge-session'), null)
+  const selected = await request(bridgeRuntime.routes.get(SELECT), 'POST', {
+    sessionId: 'bridge-session',
+    personaId: id,
+  }, { raw: true })
+  assert.equal(selected.status, 200)
+  assert.equal(service.getSessionVoice('bridge-session'), 'edge:zh-CN-XiaoxiaoNeural')
+  assert.equal(service.getSessionVoice(''), null)
 }
 
 // v2.11.0 lossless card carry: stored, served to the workbench client, and
@@ -2726,6 +2741,31 @@ assert.equal(result.body.code, 'persona-not-found')
   assert.equal(state.body.personas.length, 1)
   assert.equal(state.body.personas[0].name, 'Legacy Carry')
   assert.equal(state.body.personas[0].cardCarry, null)
+}
+
+// Host components own separate route groups and can be composed independently.
+{
+  const coreOnly = await createRuntime(undefined, { components: ['core'] })
+  assert.equal(coreOnly.routes.has(STATE), true)
+  assert.equal(coreOnly.routes.has(AI_IMPORT), false)
+  assert.equal(coreOnly.routes.has(TTS), false)
+  assert.equal(coreOnly.routes.has(TTS_READ), false)
+
+  const aiOnly = await createRuntime(undefined, { components: ['ai'] })
+  assert.equal(aiOnly.routes.has(AI_IMPORT), true)
+  assert.equal(aiOnly.routes.has(STATE), false)
+  assert.equal(aiOnly.routes.has(TTS), false)
+
+  const voiceOnly = await createRuntime(undefined, { components: ['voice'] })
+  assert.equal(voiceOnly.routes.has(TTS), true)
+  assert.equal(voiceOnly.routes.has(TTS_READ), true)
+  assert.equal(voiceOnly.routes.has(STATE), false)
+  const withoutBridge = await request(voiceOnly.routes.get(TTS_READ), 'POST', {
+    sessionId: 'speech-session',
+    messageId: 'speech-message',
+  })
+  assert.equal(withoutBridge.status, 400)
+  assert.equal(withoutBridge.body.code, 'persona-not-selected')
 }
 
 console.log('host tests passed')

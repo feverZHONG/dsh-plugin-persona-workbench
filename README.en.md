@@ -6,7 +6,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.13.1 (2026-12-27) page componentization**: split the workbench page's header, persona list, editor, AI import, AI assist, import preview, history and avatar crop into separate components and flow logic; the UI, behavior, storage and cross-plugin service stay unchanged.
+> **v2.14.0 (2026-12-27) three independently switchable components**: the plugin page lists Persona workbench, AI assistance and Voice; AI import, assist and audition, and voice previews and read-aloud can be disabled separately. Core personas, data and UI stay unchanged.
 >
 > Backup format v13 · Character card extension v4 · Keep the 10 most recent snapshots
 
@@ -27,7 +27,8 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 - **AI import and assist**: Draft from source material or rewrite chosen fields, with reasoning (collapsed by default) and the raw model output shown during generation and on the result page; review results item by item, with no automatic save.
 - **Cards, backups, history**: Import, export, and back up V2 JSON/PNG cards and older data; compare 10 local versions. Optional **Origin** separates duplicate names.
 - **Kept-as-is originals (never executed)**: Unmapped card fields and third-party extensions stay with the persona and are written back on export; they never enter context, rehearsal, AI calls, or read-aloud.
-- **Read-only persona bridge**: The version 1 `personaWorkbench` Host service gives sibling plugins saved summaries, rendered context, and a display avatar; no drafts or writes.
+- **Read-only persona bridge**: The version 1 `personaWorkbench` Host service gives sibling plugins saved summaries, rendered context, a display avatar, and the selected session's read-aloud voice; no drafts or writes.
+- **Three switchable components**: the plugin page lists **Persona workbench** (storage, selection, context, bridge), **AI assistance** (import, assist, audition) and **Voice** (voices, previews, read-aloud); AI or voice can be off while personas still work.
 
 ## Quick start
 
