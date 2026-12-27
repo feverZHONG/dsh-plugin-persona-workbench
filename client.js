@@ -12539,7 +12539,7 @@ function edgeVoiceInfo(voice) {
     }
 
     const PLUGIN_PACKAGE_NAME = '@feverZHONG/dsh-plugin-persona-workbench'
-    const PLUGIN_DETAIL_SECTION_ID = 'persona-workbench.open'
+    const PLUGIN_SHORTCUT_ID = 'persona-workbench.open'
 
     /**
      * The shortcut belongs only to this bundle's own detail page, and only when
@@ -12689,9 +12689,9 @@ function edgeVoiceInfo(voice) {
         }),
       }, PersonaWorkbenchPage))
 
-      ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
-        name: 'plugins.detail.section',
-        id: PLUGIN_DETAIL_SECTION_ID,
+      ctx.slots.inject('plugins.bundle.settings', () => ctx.slots.register({
+        name: 'plugins.bundle.settings',
+        id: PLUGIN_SHORTCUT_ID,
         order: 80,
         locale: NS,
         inject: () => ({
@@ -12862,7 +12862,7 @@ function edgeVoiceInfo(voice) {
         canShowPluginDetailEntry,
         openPersonaWorkbenchPanel,
         PersonaPluginDetailEntry,
-        PLUGIN_DETAIL_SECTION_ID,
+        PLUGIN_SHORTCUT_ID,
       },
     }
   },

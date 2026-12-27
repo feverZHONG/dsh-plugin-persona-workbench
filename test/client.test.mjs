@@ -146,7 +146,7 @@ const {
   canShowPluginDetailEntry,
   openPersonaWorkbenchPanel,
   PersonaPluginDetailEntry,
-  PLUGIN_DETAIL_SECTION_ID,
+  PLUGIN_SHORTCUT_ID,
   normalizeAiModelRef,
   readAiModelPreference,
   writeAiModelPreference,
@@ -3381,8 +3381,9 @@ const renderedText = (node) => {
     pkg: { ...bundle.pkg, rows: rows.map(row => row.rowId === 'persona-workbench' ? { ...row, enabled: false } : row) },
   }
 
-  assert.equal(PLUGIN_DETAIL_SECTION_ID, 'persona-workbench.open')
-  assert.match(clientSource, /name: 'plugins\.detail\.section'/)
+  assert.equal(PLUGIN_SHORTCUT_ID, 'persona-workbench.open')
+  assert.match(clientSource, /name: 'plugins\.bundle\.settings'/)
+  assert.doesNotMatch(clientSource, /name: 'plugins\.detail\.section'/)
   assert.doesNotMatch(clientSource, /name: 'plugins\.bundle\.config'/)
   assert.doesNotMatch(clientSource, /name: 'settings\.section'/)
   assert.equal(canShowPluginDetailEntry(bundle), true)

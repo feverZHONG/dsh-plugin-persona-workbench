@@ -1,5 +1,5 @@
     const PLUGIN_PACKAGE_NAME = '@feverZHONG/dsh-plugin-persona-workbench'
-    const PLUGIN_DETAIL_SECTION_ID = 'persona-workbench.open'
+    const PLUGIN_SHORTCUT_ID = 'persona-workbench.open'
 
     /**
      * The shortcut belongs only to this bundle's own detail page, and only when

@@ -6,7 +6,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.15.0 (2026-12-27) plugin-detail shortcut**: the plugin page now has a read-only shortcut that opens the existing Persona workbench; no new settings page, configuration, storage or components, and the three switchable components are unchanged.
+> **v2.15.1 (2026-12-27) shortcut placement fix**: following real-interface feedback, the read-only workbench shortcut on the plugin page now sits above the component list; the button, data and three switchable components are unchanged.
 >
 > Backup format v13 · Character card extension v4 · Keep the 10 most recent snapshots
 

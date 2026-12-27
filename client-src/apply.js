@@ -84,9 +84,9 @@
         }),
       }, PersonaWorkbenchPage))
 
-      ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
-        name: 'plugins.detail.section',
-        id: PLUGIN_DETAIL_SECTION_ID,
+      ctx.slots.inject('plugins.bundle.settings', () => ctx.slots.register({
+        name: 'plugins.bundle.settings',
+        id: PLUGIN_SHORTCUT_ID,
         order: 80,
         locale: NS,
         inject: () => ({
@@ -257,7 +257,7 @@
         canShowPluginDetailEntry,
         openPersonaWorkbenchPanel,
         PersonaPluginDetailEntry,
-        PLUGIN_DETAIL_SECTION_ID,
+        PLUGIN_SHORTCUT_ID,
       },
     }
   },
