@@ -321,7 +321,7 @@
         limit: LIMITS.selfAddress,
       }))
 
-      const dialogueRows = draft.dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
+      const dialogueRows = draft.dialogues.map((dialogue, index) => h('div', { key: stableRowKey(dialogue), className: 'pw-dialogueRow' },
         h('div', { className: 'pw-dialogueColumn' },
           h('label', { htmlFor: `pw-dialogue-q-${index}` }, `Q${index + 1}`),
           h(AutoTextarea, {

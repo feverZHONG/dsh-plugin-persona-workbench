@@ -242,6 +242,7 @@
       const flushReasoning = () => reasoningBatcher.flush()
       const acceptLine = (line) => {
         if (line.trim().length === 0) return
+        if (line.length > AI_STREAM_LINE_MAX_CHARS) throw aiStreamError('ai-stream-too-large')
         let event
         try { event = JSON.parse(line) } catch { throw aiStreamError('audition-invalid-stream') }
         if (event === null || typeof event !== 'object' || typeof event.type !== 'string') {
@@ -305,6 +306,9 @@
             buffer = buffer.slice(newline + 1)
             acceptLine(line)
             newline = buffer.indexOf('\n')
+          }
+          if (terminal === null && buffer.length > AI_STREAM_LINE_MAX_CHARS) {
+            throw aiStreamError('ai-stream-too-large')
           }
           if (done && terminal === null && buffer.length > 0) {
             const line = buffer.replace(/\r$/, '')

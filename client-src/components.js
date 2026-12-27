@@ -27,6 +27,7 @@
     function AutoTextarea(inputProps) {
       const { inputRef, ...props } = inputProps
       const ref = useRef(null)
+      const scheduleRef = useRef(null)
       useEffect(() => {
         if (inputRef === undefined || inputRef === null) return undefined
         inputRef.current = ref.current
@@ -36,33 +37,55 @@
         const element = ref.current
         if (element === null) return undefined
         let lastWidth = -1
+        let frame = null
+        const cancel = () => {
+          if (frame === null) return
+          if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frame)
+          else window.clearTimeout(frame)
+          frame = null
+        }
         const resize = () => {
+          frame = null
           lastWidth = element.clientWidth
           const border = element.offsetHeight - element.clientHeight
           element.style.height = 'auto'
           const target = element.scrollHeight + border
           if (Math.abs(element.offsetHeight - target) > 1) element.style.height = `${target}px`
         }
+        const schedule = () => {
+          if (frame !== null) return
+          frame = typeof window.requestAnimationFrame === 'function'
+            ? window.requestAnimationFrame(resize)
+            : window.setTimeout(resize, 0)
+        }
         const onResize = () => {
           if (element.clientWidth === lastWidth) return
-          resize()
+          schedule()
         }
-        resize()
+        scheduleRef.current = schedule
+        schedule()
         if (typeof ResizeObserver !== 'undefined') {
           const observer = new ResizeObserver(onResize)
           observer.observe(element)
-          window.addEventListener('persona-workbench:resize', resize)
+          window.addEventListener('persona-workbench:resize', schedule)
           return () => {
+            scheduleRef.current = null
+            cancel()
             observer.disconnect()
-            window.removeEventListener('persona-workbench:resize', resize)
+            window.removeEventListener('persona-workbench:resize', schedule)
           }
         }
         window.addEventListener('resize', onResize)
-        window.addEventListener('persona-workbench:resize', resize)
+        window.addEventListener('persona-workbench:resize', schedule)
         return () => {
+          scheduleRef.current = null
+          cancel()
           window.removeEventListener('resize', onResize)
-          window.removeEventListener('persona-workbench:resize', resize)
+          window.removeEventListener('persona-workbench:resize', schedule)
         }
+      }, [])
+      useEffect(() => {
+        if (scheduleRef.current !== null) scheduleRef.current()
       }, [props.value, props.disabled])
       return h('textarea', { rows: 1, ...props, ref })
     }
@@ -89,7 +112,6 @@
       if (persona === undefined || typeof persona.avatar !== 'string' || persona.avatar.length === 0) return null
       const label = t('header.personaAvatar', { name: personaOptionLabel(persona, state.personas) })
       return h(React.Fragment, null,
-        h('style', null, CSS),
         h(PersonaAvatar, { src: persona.avatar, className: 'pw-headerAvatar', label, decorative: false }))
     }
 
@@ -178,7 +200,6 @@
       }
 
       return h('div', { className: 'pw-toolbar' },
-        h('style', null, CSS),
         h('div', { className: 'pw-toolbarInner', role: 'group', 'aria-label': t('toolbar.label') }, children))
     }
 
@@ -718,7 +739,7 @@
             const alias = typeof row.alias === 'string' ? row.alias : ''
             const relation = typeof row.relation === 'string' ? row.relation : ''
             const detail = typeof row.detail === 'string' ? row.detail : ''
-            return h('div', { key: index, className: 'pw-relationshipRow' },
+            return h('div', { key: stableRowKey(row), className: 'pw-relationshipRow' },
               h('div', { className: 'pw-relationshipColumn' },
                 h('label', { htmlFor: `${idPrefix}-name-${index}` }, t('workbench.relationshipNetworkName')),
                 h(AutoTextarea, {
@@ -1023,7 +1044,7 @@
         const dialogues = Array.isArray(draft.dialogues) ? draft.dialogues : []
         control = h('div', { className: 'pw-importDialogues' },
           h('div', { className: 'pw-dialogueList' },
-            dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
+              dialogues.map((dialogue, index) => h('div', { key: stableRowKey(dialogue), className: 'pw-dialogueRow' },
               h('div', { className: 'pw-dialogueColumn' },
                 h('label', { htmlFor: `pw-import-dialogue-q-${index}` }, `Q${index + 1}`),
                 h(AutoTextarea, {

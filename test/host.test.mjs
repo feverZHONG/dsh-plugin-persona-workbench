@@ -11,6 +11,7 @@ import {
   HISTORY_LIMIT,
   TTS_READ_MAX_CHARACTERS,
   TTS_AUDIO_MAX_BYTES,
+  AI_GENERATION_TEXT_MAX_CHARS,
 } from '../shared/contract.js'
 import { EDGE_VOICES, TTS_EDGE_AUDIO_MAX_BYTES } from '../shared/voices.js'
 
@@ -1608,6 +1609,24 @@ assert.equal(assistStreamResult.rawText, '{"appearance":"New look."}')
 assert.deepEqual(JSON.parse(assistStreamResult.text), { appearance: 'New look.' })
 assert.equal(assistStream.events.filter(event => event.type === 'reasoning').map(event => event.text).join(''), 'assist thought')
 assert.equal(assistStream.events.filter(event => event.type === 'delta').map(event => event.text).join(''), '{"appearance":"New look."}')
+
+// Oversized visible AI output stops before parsing, without a terminal result.
+const oversizedAiRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'text-delta', index: 0, text: 'x'.repeat(AI_GENERATION_TEXT_MAX_CHARS + 1) }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    })(),
+  },
+})
+const oversizedAiStream = streamingRequest(oversizedAiRuntime.routes.get(AI_IMPORT), aiBody)
+await oversizedAiStream.promise
+assert.equal(oversizedAiStream.events.some(event => event.type === 'result'), false)
+const oversizedAiEnd = oversizedAiStream.events.at(-1)
+assert.equal(oversizedAiEnd.type, 'error')
+assert.equal(oversizedAiEnd.code, 'ai-output-too-large')
 
 // A provider-reported TIMEOUT is distinct from the removed plugin-side timer.
 const providerTimeoutRuntime = await createRuntime(undefined, {

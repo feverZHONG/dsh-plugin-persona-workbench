@@ -2702,7 +2702,6 @@
           notice !== null ? h('div', { key: 'pageNotice', className: 'pw-notice', role: 'status' }, notice) : null)
         : null
       const page = h('div', { className: 'pw-page' },
-        h('style', null, CSS),
         h('div', { className: 'pw-scroll' },
           h('div', { className: 'pw-content' }, header, pageMessages, body)))
       return h(React.Fragment, null,

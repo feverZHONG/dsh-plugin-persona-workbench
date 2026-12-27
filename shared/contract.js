@@ -63,6 +63,10 @@ export const AI_ASSIST_INSTRUCTION_MAX = 500
 /** Display-only caps for reasoning and raw model output sent to the page. */
 export const AI_REASONING_DISPLAY_MAX_CHARS = 65_536
 export const AI_OUTPUT_DISPLAY_MAX_CHARS = 65_536
+/** Hard budget for the complete visible text of one AI import/assist response. */
+export const AI_GENERATION_TEXT_MAX_CHARS = 512_000
+/** Maximum UTF-16 length of a single NDJSON event line accepted by a reader. */
+export const AI_STREAM_LINE_MAX_CHARS = 4 * 1024 * 1024
 /** Client-side coalescing window for Markdown text increments. */
 export const AI_DISPLAY_COALESCE_MS = 50
 export const TTS_PREVIEW_MAX = 500

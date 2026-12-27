@@ -96,6 +96,10 @@ const AI_ASSIST_INSTRUCTION_MAX = 500
 /** Display-only caps for reasoning and raw model output sent to the page. */
 const AI_REASONING_DISPLAY_MAX_CHARS = 65_536
 const AI_OUTPUT_DISPLAY_MAX_CHARS = 65_536
+/** Hard budget for the complete visible text of one AI import/assist response. */
+const AI_GENERATION_TEXT_MAX_CHARS = 512_000
+/** Maximum UTF-16 length of a single NDJSON event line accepted by a reader. */
+const AI_STREAM_LINE_MAX_CHARS = 4 * 1024 * 1024
 /** Client-side coalescing window for Markdown text increments. */
 const AI_DISPLAY_COALESCE_MS = 50
 const TTS_PREVIEW_MAX = 500
@@ -2223,10 +2227,17 @@ function edgeVoiceInfo(voice) {
     const CHARACTER_CARD_TEXT_CHUNK_LIMIT = 32
 
     async function inflatePngZlib(bytes, maxBytes = CHARACTER_CARD_METADATA_MAX_BYTES) {
-      if (typeof DecompressionStream !== 'function') throw new Error('Decompression is unavailable')
-      const reader = new Blob([bytes]).stream()
-        .pipeThrough(new DecompressionStream('deflate'))
-        .getReader()
+      if (typeof DecompressionStream !== 'function') {
+        throw errorWithCode('character-card-decompression-unavailable')
+      }
+      let reader
+      try {
+        reader = new Blob([bytes]).stream()
+          .pipeThrough(new DecompressionStream('deflate'))
+          .getReader()
+      } catch {
+        throw errorWithCode('character-card-decompression-unavailable')
+      }
       const chunks = []
       let total = 0
       try {
@@ -2286,6 +2297,7 @@ function edgeVoiceInfo(voice) {
     async function parseCharacterCardPng(bytes) {
       const chunks = readPngChunks(bytes)
       const candidates = []
+      let decompressionUnavailable = false
       let remainingBytes = CHARACTER_CARD_METADATA_MAX_BYTES
       for (const chunk of chunks) {
         if (chunk.type !== 'tEXt' && chunk.type !== 'zTXt' && chunk.type !== 'iTXt') continue
@@ -2302,6 +2314,9 @@ function edgeVoiceInfo(voice) {
           }
         } catch (error) {
           if (error && error.code === 'character-card-too-large') throw error
+          if (error && error.code === 'character-card-decompression-unavailable') {
+            decompressionUnavailable = true
+          }
           // Try other text chunks when one payload is malformed or zlib is unavailable.
         }
       }
@@ -2315,6 +2330,9 @@ function edgeVoiceInfo(voice) {
             // Continue to the next text chunk.
           }
         }
+      }
+      if (decompressionUnavailable && candidates.length === 0) {
+        throw errorWithCode('character-card-decompression-unavailable')
       }
       throw errorWithCode('character-card-invalid')
     }
@@ -2619,13 +2637,20 @@ function edgeVoiceInfo(voice) {
       }
     }
 
+    const WINDOWS_RESERVED_FILE_NAME = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i
+
     function characterCardFileName(name, extension) {
-      const cleaned = String(name)
+      let cleaned = Array.from(String(name)
         .trim()
         .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
-        .replace(/[. ]+$/g, '')
+        .replace(/[. ]+$/g, ''))
         .slice(0, 80)
-      return `${cleaned.length > 0 ? cleaned : 'persona'}.${extension}`
+        .join('')
+        .replace(/[. ]+$/g, '')
+      if (cleaned.length === 0) cleaned = 'persona'
+      // Windows reserves device names even when an extension follows.
+      if (WINDOWS_RESERVED_FILE_NAME.test(cleaned.split('.')[0].replace(/[. ]+$/g, ''))) cleaned = `_${cleaned}`
+      return `${cleaned}.${extension}`
     }
 
     function contextFieldCharacters(draft, field) {
@@ -3827,6 +3852,7 @@ function edgeVoiceInfo(voice) {
       'error.profileMultiple': '该 JSON 包含多个人设；请使用“导入备份”，或只保留一个。',
       'error.characterCardInvalid': '无法读取角色卡：卡片 JSON 无效、缺少可映射字段，或 PNG 中没有 chara/ccv3 数据。',
       'error.characterCardTooLarge': '角色卡 PNG 的文本元数据解压后过大，已停止读取。',
+      'error.characterCardDecompressionUnavailable': '这张 PNG 角色卡使用了压缩文本，但当前环境不支持解压（DecompressionStream）；请升级浏览器或 DSH，或改用 JSON 角色卡。',
       'error.cardCarryInvalid': '原稿保留内容无效，无法保存。',
       'error.cardCarryTooLarge': '原稿保留内容超过 2 MiB 或嵌套过深，无法保存。',
       'error.genderTooLong': '性别过长。',
@@ -3852,6 +3878,8 @@ function edgeVoiceInfo(voice) {
       'error.aiConnectionLost': '与 DSH 的连接已中断，本次 AI 结果未应用。资料仍已保留，可以重试。',
       'error.aiInvalidStream': 'AI 返回的进度或结果格式无效，本次结果未应用。请重试。',
       'error.aiTruncated': 'AI 输出被截断，请精简资料或更换默认模型后重试。',
+      'error.aiOutputTooLarge': 'AI 模型返回的可见内容超过处理上限，已停止；本次结果不会应用。',
+      'error.aiStreamTooLarge': 'AI 流中的单条数据超过大小上限，已停止读取。',
       'error.aiAssistEmpty': 'AI 没有生成可用的字段建议。请补充上下文或调整要求后重试。',
       'error.ttsUnavailable': '当前 DSH 没有可用的语音合成服务；请先配置 TTS 提供商和音色。',
       'error.ttsFailed': '语音合成失败，请稍后重试。',
@@ -4394,6 +4422,7 @@ function edgeVoiceInfo(voice) {
       'error.profileMultiple': 'The JSON contains multiple personas; use Import backup or keep only one.',
       'error.characterCardInvalid': 'Could not read the character card: the card JSON is invalid, has no mappable fields, or the PNG has no chara/ccv3 data.',
       'error.characterCardTooLarge': 'The character card PNG text metadata is too large after decompression. Reading stopped.',
+      'error.characterCardDecompressionUnavailable': 'This PNG character card uses compressed text, but this environment cannot decompress it (DecompressionStream). Upgrade the browser or DSH, or use a JSON character card.',
       'error.cardCarryInvalid': 'The preserved original card content is invalid and cannot be saved.',
       'error.cardCarryTooLarge': 'The preserved original card content exceeds 2 MiB or is nested too deeply and cannot be saved.',
       'error.genderTooLong': 'The gender is too long.',
@@ -4419,6 +4448,8 @@ function edgeVoiceInfo(voice) {
       'error.aiConnectionLost': 'The connection to DSH was interrupted, so this AI result was not applied. Your material is still here; you can try again.',
       'error.aiInvalidStream': 'The AI progress or result stream was invalid. Nothing was applied. Try again.',
       'error.aiTruncated': 'The AI output was truncated. Shorten the material or choose a different default model, then try again.',
+      'error.aiOutputTooLarge': 'The AI model returned more visible content than the processing limit allows. The run stopped and its result will not be applied.',
+      'error.aiStreamTooLarge': 'A single item in the AI stream exceeded the size limit. Reading stopped.',
       'error.aiAssistEmpty': 'AI did not produce any usable field suggestion. Add context or adjust the instruction and try again.',
       'error.ttsUnavailable': 'No DSH speech synthesis is available. Configure a TTS provider and voice first.',
       'error.ttsFailed': 'Speech synthesis failed. Try again.',
@@ -4487,6 +4518,7 @@ function edgeVoiceInfo(voice) {
       'profile-multiple': 'error.profileMultiple',
       'character-card-invalid': 'error.characterCardInvalid',
       'character-card-too-large': 'error.characterCardTooLarge',
+      'character-card-decompression-unavailable': 'error.characterCardDecompressionUnavailable',
       'card-carry-invalid': 'error.cardCarryInvalid',
       'card-carry-too-large': 'error.cardCarryTooLarge',
       'gender-too-long': 'error.genderTooLong',
@@ -4527,6 +4559,8 @@ function edgeVoiceInfo(voice) {
       'ai-connection-lost': 'error.aiConnectionLost',
       'ai-invalid-stream': 'error.aiInvalidStream',
       'ai-truncated': 'error.aiTruncated',
+      'ai-output-too-large': 'error.aiOutputTooLarge',
+      'ai-stream-too-large': 'error.aiStreamTooLarge',
       'audition-invalid': 'error.auditionInvalid',
       'audition-message-empty': 'error.auditionMessageEmpty',
       'audition-message-too-long': 'error.auditionMessageTooLong',
@@ -4591,6 +4625,42 @@ function edgeVoiceInfo(voice) {
       if (payload && Array.isArray(payload.importedPersonas)) normalized.importedPersonas = payload.importedPersonas.filter(item => item !== null && typeof item === 'object' && !Array.isArray(item))
       if (payload && typeof payload.deletedPersonaId === 'string') normalized.deletedPersonaId = payload.deletedPersonaId
       return normalized
+    }
+
+    // UI-only stable keys for editable rows. The symbol property is copied by
+    // object spread, ignored by JSON serialization, and never sent to the Host.
+    const ROW_KEY_SYMBOL = Symbol('persona-workbench.row-key')
+    let nextRowKey = 1
+    const fallbackRowKeys = typeof WeakMap === 'function' ? new WeakMap() : null
+
+    function stableRowKey(row) {
+      if (row === null || typeof row !== 'object') return `row-${nextRowKey++}`
+      const existing = row[ROW_KEY_SYMBOL]
+      if (Number.isInteger(existing)) return `row-${existing}`
+      const key = nextRowKey
+      nextRowKey += 1
+      if (Object.isExtensible(row)) {
+        try {
+          Object.defineProperty(row, ROW_KEY_SYMBOL, {
+            value: key,
+            enumerable: true,
+            configurable: true,
+            writable: true,
+          })
+          return `row-${key}`
+        } catch {
+          // Fall through to the side-table fallback for exotic objects.
+        }
+      }
+      if (fallbackRowKeys !== null) {
+        let fallback = fallbackRowKeys.get(row)
+        if (fallback === undefined) {
+          fallback = key
+          fallbackRowKeys.set(row, fallback)
+        }
+        return `row-${fallback}`
+      }
+      return `row-${key}`
     }
 
     // Markdown and model-output presentation. Prefer the shared DSH primitives
@@ -4994,6 +5064,7 @@ function edgeVoiceInfo(voice) {
       }
       const acceptLine = (line) => {
         if (line.trim().length === 0) return
+        if (line.length > AI_STREAM_LINE_MAX_CHARS) throw aiStreamError('ai-stream-too-large')
         let event
         try {
           event = JSON.parse(line)
@@ -5056,6 +5127,9 @@ function edgeVoiceInfo(voice) {
             buffer = buffer.slice(newline + 1)
             acceptLine(line)
             newline = buffer.indexOf('\n')
+          }
+          if (terminal === null && buffer.length > AI_STREAM_LINE_MAX_CHARS) {
+            throw aiStreamError('ai-stream-too-large')
           }
           if (done && terminal === null && buffer.length > 0) {
             const line = buffer.replace(/\r$/, '')
@@ -5540,6 +5614,7 @@ function edgeVoiceInfo(voice) {
       const flushReasoning = () => reasoningBatcher.flush()
       const acceptLine = (line) => {
         if (line.trim().length === 0) return
+        if (line.length > AI_STREAM_LINE_MAX_CHARS) throw aiStreamError('ai-stream-too-large')
         let event
         try { event = JSON.parse(line) } catch { throw aiStreamError('audition-invalid-stream') }
         if (event === null || typeof event !== 'object' || typeof event.type !== 'string') {
@@ -5603,6 +5678,9 @@ function edgeVoiceInfo(voice) {
             buffer = buffer.slice(newline + 1)
             acceptLine(line)
             newline = buffer.indexOf('\n')
+          }
+          if (terminal === null && buffer.length > AI_STREAM_LINE_MAX_CHARS) {
+            throw aiStreamError('ai-stream-too-large')
           }
           if (done && terminal === null && buffer.length > 0) {
             const line = buffer.replace(/\r$/, '')
@@ -6987,6 +7065,7 @@ function edgeVoiceInfo(voice) {
     function AutoTextarea(inputProps) {
       const { inputRef, ...props } = inputProps
       const ref = useRef(null)
+      const scheduleRef = useRef(null)
       useEffect(() => {
         if (inputRef === undefined || inputRef === null) return undefined
         inputRef.current = ref.current
@@ -6996,33 +7075,55 @@ function edgeVoiceInfo(voice) {
         const element = ref.current
         if (element === null) return undefined
         let lastWidth = -1
+        let frame = null
+        const cancel = () => {
+          if (frame === null) return
+          if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frame)
+          else window.clearTimeout(frame)
+          frame = null
+        }
         const resize = () => {
+          frame = null
           lastWidth = element.clientWidth
           const border = element.offsetHeight - element.clientHeight
           element.style.height = 'auto'
           const target = element.scrollHeight + border
           if (Math.abs(element.offsetHeight - target) > 1) element.style.height = `${target}px`
         }
+        const schedule = () => {
+          if (frame !== null) return
+          frame = typeof window.requestAnimationFrame === 'function'
+            ? window.requestAnimationFrame(resize)
+            : window.setTimeout(resize, 0)
+        }
         const onResize = () => {
           if (element.clientWidth === lastWidth) return
-          resize()
+          schedule()
         }
-        resize()
+        scheduleRef.current = schedule
+        schedule()
         if (typeof ResizeObserver !== 'undefined') {
           const observer = new ResizeObserver(onResize)
           observer.observe(element)
-          window.addEventListener('persona-workbench:resize', resize)
+          window.addEventListener('persona-workbench:resize', schedule)
           return () => {
+            scheduleRef.current = null
+            cancel()
             observer.disconnect()
-            window.removeEventListener('persona-workbench:resize', resize)
+            window.removeEventListener('persona-workbench:resize', schedule)
           }
         }
         window.addEventListener('resize', onResize)
-        window.addEventListener('persona-workbench:resize', resize)
+        window.addEventListener('persona-workbench:resize', schedule)
         return () => {
+          scheduleRef.current = null
+          cancel()
           window.removeEventListener('resize', onResize)
-          window.removeEventListener('persona-workbench:resize', resize)
+          window.removeEventListener('persona-workbench:resize', schedule)
         }
+      }, [])
+      useEffect(() => {
+        if (scheduleRef.current !== null) scheduleRef.current()
       }, [props.value, props.disabled])
       return h('textarea', { rows: 1, ...props, ref })
     }
@@ -7049,7 +7150,6 @@ function edgeVoiceInfo(voice) {
       if (persona === undefined || typeof persona.avatar !== 'string' || persona.avatar.length === 0) return null
       const label = t('header.personaAvatar', { name: personaOptionLabel(persona, state.personas) })
       return h(React.Fragment, null,
-        h('style', null, CSS),
         h(PersonaAvatar, { src: persona.avatar, className: 'pw-headerAvatar', label, decorative: false }))
     }
 
@@ -7138,7 +7238,6 @@ function edgeVoiceInfo(voice) {
       }
 
       return h('div', { className: 'pw-toolbar' },
-        h('style', null, CSS),
         h('div', { className: 'pw-toolbarInner', role: 'group', 'aria-label': t('toolbar.label') }, children))
     }
 
@@ -7678,7 +7777,7 @@ function edgeVoiceInfo(voice) {
             const alias = typeof row.alias === 'string' ? row.alias : ''
             const relation = typeof row.relation === 'string' ? row.relation : ''
             const detail = typeof row.detail === 'string' ? row.detail : ''
-            return h('div', { key: index, className: 'pw-relationshipRow' },
+            return h('div', { key: stableRowKey(row), className: 'pw-relationshipRow' },
               h('div', { className: 'pw-relationshipColumn' },
                 h('label', { htmlFor: `${idPrefix}-name-${index}` }, t('workbench.relationshipNetworkName')),
                 h(AutoTextarea, {
@@ -7983,7 +8082,7 @@ function edgeVoiceInfo(voice) {
         const dialogues = Array.isArray(draft.dialogues) ? draft.dialogues : []
         control = h('div', { className: 'pw-importDialogues' },
           h('div', { className: 'pw-dialogueList' },
-            dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
+              dialogues.map((dialogue, index) => h('div', { key: stableRowKey(dialogue), className: 'pw-dialogueRow' },
               h('div', { className: 'pw-dialogueColumn' },
                 h('label', { htmlFor: `pw-import-dialogue-q-${index}` }, `Q${index + 1}`),
                 h(AutoTextarea, {
@@ -8347,7 +8446,7 @@ function edgeVoiceInfo(voice) {
         limit: LIMITS.selfAddress,
       }))
 
-      const dialogueRows = draft.dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
+      const dialogueRows = draft.dialogues.map((dialogue, index) => h('div', { key: stableRowKey(dialogue), className: 'pw-dialogueRow' },
         h('div', { className: 'pw-dialogueColumn' },
           h('label', { htmlFor: `pw-dialogue-q-${index}` }, `Q${index + 1}`),
           h(AutoTextarea, {
@@ -11350,7 +11449,6 @@ function edgeVoiceInfo(voice) {
           notice !== null ? h('div', { key: 'pageNotice', className: 'pw-notice', role: 'status' }, notice) : null)
         : null
       const page = h('div', { className: 'pw-page' },
-        h('style', null, CSS),
         h('div', { className: 'pw-scroll' },
           h('div', { className: 'pw-content' }, header, pageMessages, body)))
       return h(React.Fragment, null,
@@ -11363,6 +11461,16 @@ function edgeVoiceInfo(voice) {
     function apply(ctx) {
       const store = createWorkbenchStore()
       void store.load()
+      ctx.effect(() => {
+        if (typeof document === 'undefined' || document.head === null) return undefined
+        const style = document.createElement('style')
+        style.setAttribute('data-persona-workbench-style', '')
+        style.textContent = CSS
+        document.head.appendChild(style)
+        return () => {
+          if (style.parentNode !== null) style.parentNode.removeChild(style)
+        }
+      }, 'persona-workbench: styles')
       ctx.effect(() => () => { store.dispose() }, 'persona-workbench: dispose browser state')
       ctx.effect(() => () => { personaSpeechClose() }, 'persona-workbench: close speech audio')
       ctx.effect(() => personaNativeSpeechWatch(), 'persona-workbench: yield speech playback to DSH')
@@ -11555,6 +11663,7 @@ function edgeVoiceInfo(voice) {
         createAiDisplayBatcher,
         appendCappedText,
         textCodePointCount,
+        stableRowKey,
         neutralizeMarkdownImages,
         aiOutputToMarkdown,
         markdownFenceFor,

@@ -1,6 +1,16 @@
     function apply(ctx) {
       const store = createWorkbenchStore()
       void store.load()
+      ctx.effect(() => {
+        if (typeof document === 'undefined' || document.head === null) return undefined
+        const style = document.createElement('style')
+        style.setAttribute('data-persona-workbench-style', '')
+        style.textContent = CSS
+        document.head.appendChild(style)
+        return () => {
+          if (style.parentNode !== null) style.parentNode.removeChild(style)
+        }
+      }, 'persona-workbench: styles')
       ctx.effect(() => () => { store.dispose() }, 'persona-workbench: dispose browser state')
       ctx.effect(() => () => { personaSpeechClose() }, 'persona-workbench: close speech audio')
       ctx.effect(() => personaNativeSpeechWatch(), 'persona-workbench: yield speech playback to DSH')
@@ -193,6 +203,7 @@
         createAiDisplayBatcher,
         appendCappedText,
         textCodePointCount,
+        stableRowKey,
         neutralizeMarkdownImages,
         aiOutputToMarkdown,
         markdownFenceFor,

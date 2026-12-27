@@ -193,10 +193,17 @@
     const CHARACTER_CARD_TEXT_CHUNK_LIMIT = 32
 
     async function inflatePngZlib(bytes, maxBytes = CHARACTER_CARD_METADATA_MAX_BYTES) {
-      if (typeof DecompressionStream !== 'function') throw new Error('Decompression is unavailable')
-      const reader = new Blob([bytes]).stream()
-        .pipeThrough(new DecompressionStream('deflate'))
-        .getReader()
+      if (typeof DecompressionStream !== 'function') {
+        throw errorWithCode('character-card-decompression-unavailable')
+      }
+      let reader
+      try {
+        reader = new Blob([bytes]).stream()
+          .pipeThrough(new DecompressionStream('deflate'))
+          .getReader()
+      } catch {
+        throw errorWithCode('character-card-decompression-unavailable')
+      }
       const chunks = []
       let total = 0
       try {
@@ -256,6 +263,7 @@
     async function parseCharacterCardPng(bytes) {
       const chunks = readPngChunks(bytes)
       const candidates = []
+      let decompressionUnavailable = false
       let remainingBytes = CHARACTER_CARD_METADATA_MAX_BYTES
       for (const chunk of chunks) {
         if (chunk.type !== 'tEXt' && chunk.type !== 'zTXt' && chunk.type !== 'iTXt') continue
@@ -272,6 +280,9 @@
           }
         } catch (error) {
           if (error && error.code === 'character-card-too-large') throw error
+          if (error && error.code === 'character-card-decompression-unavailable') {
+            decompressionUnavailable = true
+          }
           // Try other text chunks when one payload is malformed or zlib is unavailable.
         }
       }
@@ -285,6 +296,9 @@
             // Continue to the next text chunk.
           }
         }
+      }
+      if (decompressionUnavailable && candidates.length === 0) {
+        throw errorWithCode('character-card-decompression-unavailable')
       }
       throw errorWithCode('character-card-invalid')
     }
@@ -589,11 +603,18 @@
       }
     }
 
+    const WINDOWS_RESERVED_FILE_NAME = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i
+
     function characterCardFileName(name, extension) {
-      const cleaned = String(name)
+      let cleaned = Array.from(String(name)
         .trim()
         .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
-        .replace(/[. ]+$/g, '')
+        .replace(/[. ]+$/g, ''))
         .slice(0, 80)
-      return `${cleaned.length > 0 ? cleaned : 'persona'}.${extension}`
+        .join('')
+        .replace(/[. ]+$/g, '')
+      if (cleaned.length === 0) cleaned = 'persona'
+      // Windows reserves device names even when an extension follows.
+      if (WINDOWS_RESERVED_FILE_NAME.test(cleaned.split('.')[0].replace(/[. ]+$/g, ''))) cleaned = `_${cleaned}`
+      return `${cleaned}.${extension}`
     }

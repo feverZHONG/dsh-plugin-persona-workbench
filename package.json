@@ -1,6 +1,6 @@
 {
   "name": "@feverZHONG/dsh-plugin-persona-workbench",
-  "version": "2.12.1",
+  "version": "2.12.2",
   "private": true,
   "type": "module",
   "description": "DSH persona workbench: edit and switch personas per session; Markdown rehearsal with collapsed reasoning, AI import, lossless character cards, voices, and backups. Demo: BV1aQU7z3EPs.",

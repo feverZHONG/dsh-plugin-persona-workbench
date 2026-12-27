@@ -7,6 +7,7 @@ import {
   AVATAR_DATA_PREFIX,
   AVATAR_PNG_DATA_PREFIX,
   CHARACTER_CARD_METADATA_MAX_BYTES,
+  AI_STREAM_LINE_MAX_CHARS,
 } from '../shared/contract.js'
 import { EDGE_VOICES, canonicalVoiceRef, parseVoiceRef } from '../shared/voices.js'
 
@@ -111,6 +112,7 @@ const {
   createAiDisplayBatcher,
   appendCappedText,
   textCodePointCount,
+  stableRowKey,
   neutralizeMarkdownImages,
   aiOutputToMarkdown,
   markdownFenceFor,
@@ -845,6 +847,21 @@ assert.equal((await parseCharacterCardPng(badThenGoodPng)).data.name, exportedCa
 const compressedCardText = deflateSync(Buffer.from(JSON.stringify(exportedCard), 'utf8'))
 const pngWithCompressedItxt = testPngWithChunk(sourcePng, testItxtChunk('chara', compressedCardText))
 assert.equal((await parseCharacterCardPng(pngWithCompressedItxt)).data.name, exportedCard.data.name)
+{
+  const savedDecompressionStream = globalThis.DecompressionStream
+  try {
+    globalThis.DecompressionStream = undefined
+    await assert.rejects(
+      parseCharacterCardPng(pngWithCompressedItxt),
+      error => error.code === 'character-card-decompression-unavailable',
+    )
+    const mixedPng = testPngWithChunk(pngWithCompressedItxt, validCardChunk)
+    assert.equal((await parseCharacterCardPng(mixedPng)).data.name, exportedCard.name, 'an uncompressed candidate still wins without decompression support')
+  } finally {
+    if (savedDecompressionStream === undefined) delete globalThis.DecompressionStream
+    else globalThis.DecompressionStream = savedDecompressionStream
+  }
+}
 const beforeBomb = Date.now()
 const metadataBomb = testZtxtChunk(
   'chara',
@@ -2619,6 +2636,63 @@ function auditionResponse(raw) {
     { ...template.draft, reasoning: 'SECRET-REASONING' }, ['appearance'], 'fill', '', key => key,
   )
   assert.equal(JSON.stringify(reasoningPayload).includes('SECRET-REASONING'), false)
+}
+
+// v2.12.2 hardening: stable UI keys, safe filenames, and NDJSON line limits.
+{
+  const first = { question: 'Q1', answer: 'A1' }
+  const second = { question: 'Q2', answer: 'A2' }
+  const firstKey = stableRowKey(first)
+  assert.equal(stableRowKey(first), firstKey)
+  const edited = { ...first, question: 'Q1 changed' }
+  assert.equal(stableRowKey(edited), firstKey, 'spreading an edited row keeps its UI key')
+  assert.notEqual(stableRowKey(second), firstKey)
+  assert.equal(JSON.stringify(edited).includes('row-'), false)
+  assert.deepEqual(Object.keys(edited), ['question', 'answer'])
+  const remaining = [first, second].filter((_, index) => index !== 0)
+  assert.equal(stableRowKey(remaining[0]), stableRowKey(second))
+}
+
+{
+  assert.equal(characterCardFileName('CON', 'json'), '_CON.json')
+  assert.equal(characterCardFileName('CON.txt', 'json'), '_CON.txt.json')
+  for (const name of ['con', 'PRN', 'AUX', 'NUL', 'COM1', 'com9', 'LPT9', 'CON.txt', 'NUL .md', 'PRN.', 'AUX...']) {
+    const output = characterCardFileName(name, 'json')
+    const base = output.slice(0, -'.json'.length)
+    assert.equal(/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(base), false, `reserved name slipped through: ${name}`)
+  }
+  assert.equal(characterCardFileName('COM0', 'json'), 'COM0.json')
+  const emojiName = characterCardFileName('😀'.repeat(100), 'json')
+  const emojiBase = emojiName.slice(0, -'.json'.length)
+  assert.equal(Array.from(emojiBase).length, 80)
+  assert.equal(new TextDecoder().decode(new TextEncoder().encode(emojiBase)), emojiBase, 'no lone surrogate was produced')
+  assert.equal(characterCardFileName(`${'a'.repeat(79)}.bbb`, 'json'), `${'a'.repeat(79)}.json`)
+  assert.equal(characterCardFileName('  ', 'json'), 'persona.json')
+  assert.equal(characterCardFileName('A/B:C*D?', 'json'), 'A_B_C_D_.json')
+}
+
+{
+  const oversizedLine = JSON.stringify({
+    type: 'result', text: 'ok', padding: 'x'.repeat(AI_STREAM_LINE_MAX_CHARS),
+  })
+  assert.ok(oversizedLine.length > AI_STREAM_LINE_MAX_CHARS)
+  await assert.rejects(
+    readAiProgressResponse(new Response(`${oversizedLine}\n`, { status: 200, headers: ndjsonHeaders })),
+    error => error.code === 'ai-stream-too-large',
+  )
+  await assert.rejects(
+    readAuditionResponse(auditionResponse(`${oversizedLine}\n`)),
+    error => error.code === 'ai-stream-too-large',
+  )
+  const unterminated = 'x'.repeat(AI_STREAM_LINE_MAX_CHARS + 1)
+  await assert.rejects(
+    readAiProgressResponse(new Response(unterminated, { status: 200, headers: ndjsonHeaders })),
+    error => error.code === 'ai-stream-too-large',
+  )
+  await assert.rejects(
+    readAuditionResponse(auditionResponse(unterminated)),
+    error => error.code === 'ai-stream-too-large',
+  )
 }
 
 console.log('client tests passed')

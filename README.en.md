@@ -6,7 +6,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 
 > **Category: code plugin (Host + Web Client) · Identity and personas (`identity`)**
 >
-> **v2.12.1 (2026-12-27) primary-button contrast fix**: fixes invisible labels on primary buttons such as **New persona** under custom themes by using DSH 0.4's semantic button color variables with fallbacks to the older tokens. No other behavior changes.
+> **v2.12.2 (2026-12-27) engineering-debt and robustness hardening**: caps AI visible output at 512,000 characters and one NDJSON line at 4 MiB; uses stable UI keys for dialogue and relationship rows; coalesces self-growing textarea measurements per frame; injects styles once when the plugin activates; reports a dedicated error when compressed PNG metadata cannot be decompressed; and keeps Windows reserved device names and surrogate pairs safe in exported card filenames. No storage or format changes.
 >
 > Backup format v13 · Character card extension v4 · Keep the 10 most recent snapshots
 
@@ -72,7 +72,7 @@ A persona workbench for the DeepSeek Harness (DSH) WebUI: maintain personas in t
 | Topic | Current boundary |
 |:------|:-----------------|
 | Active calls | Opening the panel calls no model or speech service. Only AI actions, voice previews, persona reading, or sending a rehearsal message submit text. No model API keys are stored; nothing runs in the background or retries automatically. Providers may be cloud-hosted. |
-| One-click AI import | Accepts up to 20,000 characters of material per call. Appended files may total 64 MiB, but final material must still fit within 20,000 characters. Keeps character facts only, preferring dedicated fields. |
+| One-click AI import | Accepts up to 20,000 characters of material per call. Appended files may total 64 MiB, but final material must still fit within 20,000 characters. Keeps character facts only, preferring dedicated fields. Complete visible model output is capped at 512,000 characters; exceeding it fails the run without applying anything. |
 | AI assist | Sends every AI-editable draft field, including unselected and blank ones but excluding avatar, voice, origin, and favorite/block switches, plus up to 500 characters of extra instructions. Only checked fields are written. Failure, stop, or close applies no partial result. |
 | Reasoning and raw output | Audition, AI import, and AI assist display reasoning text and raw model output. They live only in page memory and never enter personas, drafts, backups, logs, or later model requests. Display is capped at about 65,536 characters each; raw HTML is not rendered, Markdown images are not loaded automatically, and links open only on click. No reasoning block appears when the model sends none. |
 | Read-aloud | A click reads the displayed assistant reply after Markdown, code blocks, images, and link targets are removed. Previews are capped at 500 characters, read bodies at 2,000; DSH raw PCM at 32 MiB, Edge mono MP3 at 8 MiB. Canceling, leaving, or starting DSH built-in reading terminates the active request or Edge child process. |
