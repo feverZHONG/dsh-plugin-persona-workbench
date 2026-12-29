@@ -6,7 +6,7 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台：在左侧栏维护人�
 
 > **分类：代码插件（Host + Web Client）· 身份与人设（`identity`）**
 >
-> **v2.15.1（2026-12-27）快捷入口位置修正**：根据真实界面反馈，将插件详情中的只读工作台入口移到组件列表之前；按钮、数据与三个可独立启停的组件不变。
+> **v2.15.2（2026-12-30）DSH 0.4.0-rc.2 兼容性维护**：支持基线与中英文兼容说明更新为 DSH 0.4.0-rc.2；不改变功能、数据、存储或界面，仍保留三个可独立启停的组件。
 >
 > 备份格式 v13 · 角色卡扩展 v4 · 版本历史保留最近 10 个快照
 
@@ -102,14 +102,14 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台：在左侧栏维护人�
 | 项目 | 说明 |
 |:-----|:-----|
 | 包标识 | `@feverZHONG/dsh-plugin-persona-workbench`（Loader 与客户端模块 id 相同） |
-| 运行版本 / `engines.dsh` | DSH 0.4.0-rc.1 / `^0.4.0-rc.1` |
+| 运行版本 / `engines.dsh` | DSH 0.4.0-rc.2 / `^0.4.0-rc.2` |
 | Host / Client | Host 为 ESM；Client 由 `client-src/` 生成单个浏览器模块，React 由 DSH 提供 |
 | Markdown 展示 | 复用 DSH 提供的 `@deepseek-ai/dsh-client-ui-primitives` 共享 UI 基础（`MarkdownText`，MIT，随宿主加载，非 npm 依赖）；模块不可用时退回纯文本显示，升级 DSH 后需复验 |
 | npm／Host 依赖 | 无；Edge 音色可选使用本机 `edge-tts`（本轮核对 7.3.1），不随包安装 |
 | AI／声音服务 | DSH `llm`、`textToSpeech` 及其配置；可选 Edge 适配器经 DSH `subprocess` 调用 `edge-tts`；角色朗读还要求会话消息持久化服务 |
 
 - **内置朗读让位**：加载或播放 DSH 内置朗读时（含设置中的音色试听），角色朗读与试听会让位；中途开始内置朗读则取消当前请求且不自动续播。
-- 此联动依赖 DSH 0.4.0-rc.1 内置控件的 `data-read-aloud` 界面状态，不是公共 API，升级后需复验；找不到标记时可能无法自动让位并提示未验证。范围仅同一页面的内置语音控件，不覆盖其他窗口、外部音频或其他插件。
+- 此联动依赖 DSH 0.4.0-rc.2 内置控件的 `data-read-aloud` 界面状态，不是公共 API，升级后需复验；找不到标记时可能无法自动让位并提示未验证。范围仅同一页面的内置语音控件，不覆盖其他窗口、外部音频或其他插件。
 
 ## 维护者入口（可选）
 

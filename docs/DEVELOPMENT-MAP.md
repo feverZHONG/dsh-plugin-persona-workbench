@@ -1,11 +1,12 @@
 # 角色人设工作台 · 总开发地图
 
-> 地图版本：22 · 修订日期：2026-12-27 · 核对基线：v2.15.1
+> 地图版本：23 · 修订日期：2026-12-30 · 核对基线：v2.15.2
 >
 > 这是探索底图，不是承诺排期。已交付事实、外部观察、推断和赌注分开写；未获用户另行批准并写成版本计划的候选，不进入开发。地图只记仍然影响判断的证据与门槛，交付细节交给源码、专题文档和 Git 历史。
 
 ## 当前坐标
 
+- **v2.15.2 已交付（DSH 0.4.0-rc.2 兼容性维护）：** 将 `engines.dsh` 从 `^0.4.0-rc.1` 提升为 `^0.4.0-rc.2`，并同步中英 README 的运行版本与内置朗读复验说明。rc.2 唯一适用升级项是 POSIX 新文本文件权限；插件不使用 `ctx.fs.writeText`。实时检查确认核心、AI、语音三行 `active`，`textToSpeech` 与设置槽位条目仍激活；内置朗读客户端仍输出 `data-read-aloud` 状态。三套自动测试、README 体检、`plugin-runtime` 10 项与 rc.2 真实页面预检通过：插件页仍显示 3 个组件，快捷入口在组件列表上方，工作台 9 个已保存人设与“莉娅”不变，会话工具栏、头像和朗读按钮可见，按钮仍能打开工作台。未现场触发 AI、远程语音合成或完整朗读播放；不改功能、数据、存储、路由或界面。
 - **v2.15.1 已交付（快捷入口移至组件列表前）：** 用户用真实界面截图反馈 v2.15.0 的只读入口落在详情页底部后，将它从 `plugins.detail.section` 改挂到 `plugins.bundle.settings`，位于 bundle 配置之后、组件行之前。只读摘要、按钮和核心行启用条件不变；不新增设置页、配置、Host 路由、存储或组件。三套自动测试、`validate` 与 DSH 0.4.0-rc.1 真实页面确认入口在“包含的组件”上方且仍能打开工作台，9 个已保存人设与当前草稿不变。
 - **v2.15.0 已交付（插件详情快捷入口）：** 在 persona-workbench 的插件明细页加入只读快捷区，按钮经 `layout.selectPanel` 回到已有工作台；仅在本包 bundle subject 且核心行运行时显示。入口只切换现有中央面板，不改变会话，不复制编辑器，不新增设置页、配置、Host 路由、存储或组件。三套自动测试、`validate` 与 DSH 0.4.0-rc.1 真实插件页中英文验收通过；实测 3 个组件与 9 个已保存人设不变。
 - **v2.14.0 已交付（三个可独立启停的 Cordis 组件）：** 插件明细页和插件清单拆为 **角色人设工作台**、**AI 辅助**（AI 导入、补全与试演）和 **语音**（音色、试听与朗读）三个组件；AI 与语音可单独停用，核心人设、数据与界面不变。Host 路由注册抽到共享助手，朗读改由语音组件经只读桥接的 `getSessionVoice(sessionId)` 读取当前选择；桥接仍为 v1，旧方法不变。三套自动测试、`validate` 与真实插件页 3 组件/工作台加载验证通过。
@@ -21,7 +22,7 @@
 - **v2.9.0 已交付并经用户确认：** 为兄弟插件提供只读 Host 服务 `personaWorkbench`（版本 1），仅列已保存人设摘要并按 id 返回当前修订与 `personaContextText()` 渲染上下文；不读草稿、不暴露写接口、不改存储与 UI。消费方为 `dsh-plugin-persona-call` v0.11.0；用户于 2026-12-25 确认 v2.9.0 跨插件联动可用。该确认不等于对所有边界与兼容场景的逐项实测。
 
 - **产品论点（待验证）：** 角色人设工作台在 DSH 里整理、维护、携带角色人设，让它在会话中持续生效，并能在编辑器右侧直接试当前草稿。v2.8.0 已补齐“可编辑、可携带、可注入、可看见／听见、可就近试聊”；作者是否因此更常修订、改得更好、愿意回来，仍未有行为数据。
-- **当前基线：** v2.15.1（2026-12-27）。三个可独立启停的 Cordis 组件不变；仅客户端的插件详情快捷入口位于 `plugins.bundle.settings`、组件列表之前。Host 路由、数据契约、存储、备份 v13、角色卡 v4 与只读 `personaWorkbench`（v1）保持 v2.14.0 的兼容边界。
+- **当前基线：** v2.15.2（2026-12-30）。三个可独立启停的 Cordis 组件不变；本次只更新 DSH 0.4.0-rc.2 兼容声明与说明。界面保持 v2.15.1：仅客户端的插件详情快捷入口位于 `plugins.bundle.settings`、组件列表之前。Host 路由、数据契约、存储、备份 v13、角色卡 v4 与只读 `personaWorkbench`（v1）保持 v2.14.0 的兼容边界。
 - **证据边界：** Host、Client 与试演自动测试通过只证明代码路径与限制；没有用户访谈、静默遥测、留存、付费或角色效果对照。GitHub 互动数量不能证明实际使用或无人使用。
 - **加固与遗留工程债：** v2.8.1 修复了写响应回传整库头像、Edge 正文进入命令行、试演推理预算过小、无公开朗读状态时缺少降级提示、WebP 不可用无 PNG 回退、角色卡候选块不校验 CRC、文档扩展版本矛盾、目录不可用清除模型选择等问题。v2.12.2 处理了此前保留的六项低优先工程债（稳定行 key、自增高文本框每键重测、多实例重复注入样式、解压能力错误、Windows 保留名/代理对文件名、AI 结果与 NDJSON 行缓冲上限），并新增 `ai-output-too-large`、`ai-stream-too-large`、`character-card-decompression-unavailable` 错误。C6（Host 不限制模型必须在目录中）符合 DSH 允许未列模型的宽松语义；C8（流式已开始后 HTTP 仍为 200）是错误通过终止事件表达的协议语义，不是已批准功能。剩余工程边界是单插件实例的样式生命周期与未量化的渲染性能，不再列为待修缺陷。
 - **现在最大的问题：**
@@ -34,7 +35,7 @@
 | 已交付能力 | 当前证据 | 结论与未决门槛 |
 |:--|:--|:--|
 | 结构化人设、分组、双语编辑与本地保存 | [字段契约](../shared/contract.js) · [README](../README.md) | 能维持丰富的角色资料并预览注入；字段更多不证明更有效，未验证各字段的实际价值。 |
-| 按会话选择与动态注入 | [Host 注册](../index.js) · [保存与选择](../lib/store.js) · DSH 0.4.0-rc.1 | 每会话一人设，经 user-role 运行时快照进入普通会话。不是 system 权威或权限；无默认／工作区／父子继承保证，旧快照留在历史；压缩保真、fork、多代理与缓存未实测。 |
+| 按会话选择与动态注入 | [Host 注册](../index.js) · [保存与选择](../lib/store.js) · DSH 0.4.0-rc.2 | 每会话一人设，经 user-role 运行时快照进入普通会话。不是 system 权威或权限；无默认／工作区／父子继承保证，旧快照留在历史；压缩保真、fork、多代理与缓存未实测。 |
 | AI 导入、补全与模型目录 | [AI 实现](../lib/ai-import.js) · [README](../README.md#ai-导入与补全的展示) | 起草结果预览确认、不自动保存；可能上云。默认跟 DSH 默认而非当前会话模型，不带工具或当前人设。v2.12.0 起生成中与结果页展示可折叠思考与模型原始输出；AI 导入始终先进入结果页。省时与准确度未知。 |
 | 右侧试演台 | [README](../README.md#试演台右侧对话预演) · [宿主实现](../lib/audition.js) · [舞台](../client-src/audition.js) · [测试](../test/audition.test.mjs) | 已可用：未保存草稿可就近试聊、流式、停止、重开，临时内存、无工具、不写真实会话或存储。v2.12.0 起助手回复按 Markdown 渲染、思考默认收起可展开；思考不进入下一轮请求。只是近似模型调用；无自动评分、旧新稿盲比或效果证据。 |
 | 模型思考与原始输出展示 | [展示组件](../client-src/markdown.js) · [流进度与读取](../client-src/ai-progress.js) · [流写入](../lib/ai-stream.js) · [README](../README.md#数据与安全) | 展示上限各约 65,536 字符，只留页面内存；不进入人设、备份、日志或后续模型请求。远程图片不自动加载，原始 HTML 不渲染。不同提供商是否返回思考文本未知；没有真实超长截断展示或移动端验收。 |
@@ -223,7 +224,7 @@ v2.15.1 按用户截图反馈将此入口换挂到 `plugins.bundle.settings`，�
 以下外部页面与 GitHub 仓库均于 **2026-12-21** 访问。GitHub 许可、提交／版本和公开说明以当日核对为准；论文仅用于一般机制，本次读摘要或页首，未复现实验，不能当作本插件或 DSH 所配模型的疗效证明。
 
 - **本仓事实：** [README](../README.md)（v2.10.2）、[Host 注册](../index.js)、[只读桥接](../lib/persona-bridge.js)、[试演实现](../lib/audition.js)、[右侧舞台](../client-src/audition.js)、[试演测试](../test/audition.test.mjs)、[上下文边界与软约束](../lib/context-text.js)、[字段契约](../shared/contract.js)、[角色卡实现](../client-src/character-card.js)、[声音实现](../lib/tts.js)、[自动测试](../test/host.test.mjs)。2026-12-24 针对 DSH 0.3.0-rc.5 复核相关发布包与安装源码，构建检查、交付校验及 Host／Client／试演自动测试通过；v2.8.2 未逐项在真实界面复验。v2.8.3 仅补充视频编号与描述元数据，未改运行时代码。v2.9.0 新增版本化只读 `personaWorkbench` 服务与跨插件测试；用户于 2026-12-25 确认 v2.9.0 跨插件联动可用，但未据此逐项覆盖所有边界；用户此前已确认真实 DSH 界面可以使用，v2.8.1 后的修复没有逐项在真实界面复验；没有真实使用效果数据，语音试听、升级／压缩／fork 与安全渗透测试仍未完成。v2.10.0 为快照追加可选显示头像，真实通话界面待目检；v2.10.1 仅收敛 README、描述与未使用的内部导出，未改运行行为。v2.10.2 针对 DSH 0.4.0-rc.1 核实兼容声明、适用升级项与朗读标记，构建检查、交付校验、Host／Client／试演自动测试与真实加载通过；基本界面冒烟因 Computer Use 授权超时未执行，保留宿主槽位已激活的运行时证据；未逐项在真实界面复验 v2.8.1 后的每项修复，也没有完成语音实播或完整 UI／效果验收。
-- **DSH 安装事实：** 当前运行时为 DSH 0.4.0-rc.1（2026-12-27 核对安装清单、升级索引与内置朗读控件源码）。内置朗读仍以 `data-read-aloud` 输出 `idle`／`loading`／`playing`，这里继续把它当作内部界面约定而非公共 API；本轮未发现插件所用 Host／Client 接口落入适用升级项的破坏性变更。此前针对 rc.4／rc.5 的轮次曾核对 `ctx.systemPrompt.context()` 的用户角色快照与压缩重投、DSH 本体无通用跨插件人设 service（v2.9.0 由本插件自建版本化只读 `personaWorkbench`）、TTS 实验性／单提供商、DeepSeek TTS 云端等边界；这些是旧基线的核对记录，不表示本轮逐项重做。动态失效、真实 token／缓存、fork 继承旧快照后的复杂情形和真实语音播放仍是待实测边界。
+- **DSH 安装事实：** 当前运行时为 DSH 0.4.0-rc.2（2026-12-30 核对安装清单、升级索引、实时组件与槽位及内置朗读客户端）。rc.2 的唯一适用升级项只涉及 POSIX 新文本文件权限，插件不使用 `ctx.fs.writeText`；未发现插件所用 Host／Client 接口落入适用升级项的破坏性变更。内置朗读仍以 `data-read-aloud` 输出 `idle`／`loading`／`playing`，继续视为内部界面约定而非公共 API；真实播放让位仍需实际语音播放验收。此前针对 rc.4／rc.5 的轮次曾核对 `ctx.systemPrompt.context()` 的用户角色快照与压缩重投、DSH 本体无通用跨插件人设 service（v2.9.0 由本插件自建版本化只读 `personaWorkbench`）、TTS 实验性／单提供商、DeepSeek TTS 云端等边界；这些是旧基线的核对记录，不表示本轮逐项重做。动态失效、真实 token／缓存、fork 继承旧快照后的复杂情形和真实语音播放仍是待实测边界。
 - **同工作区另一仓库的本地观察：** 学习搭子 v1.4.0 的 `client-src/roles.js` 同源请求 `persona-workbench/state`，再把这些数据白名单投影成有限的角色展示字段；这是 2026-12-21 对本地两仓的核对，不是工作台承诺的公共 API。该仓库未公开，不能作为可公开访问的来源链接，也不据此声称有外部客户。
 - **相邻实现与轮子：** [SillyTavern](https://github.com/SillyTavern/SillyTavern)（核对提交 `591f1eb`，AGPL-3.0）、[DSH-SoulMojito](https://github.com/LingyeSoul/DSH-SoulMojito)（v0.8.1，提交 `9173fbe`，GPL-3.0）、[Soul Desk](https://github.com/ousiqwq/dsh-soul-desk)（0.5.5，`844f615`，MIT）、[Persona Memory](https://github.com/ifenc/dsh-persona-memory)（0.9.5，`5d0e320`，MIT）、[dsh-plugin-soul](https://github.com/CC19990113/dsh-plugin-soul)（v0.5.0，`488395a`，MIT）、[YUAN/dsh-plugin-persona](https://github.com/YUAN-OVO66/dsh-plugin-persona)（0.1.0，`7d70d93`，无识别许可）、[DSH-Mem0](https://github.com/light-cheng/DSH-Mem0)（v0.6.5，`7fd1846`，MIT 加衍生声明）。还核对了 [Mem0](https://github.com/mem0ai/mem0)（Apache-2.0）、[Letta Code](https://github.com/letta-ai/letta-code)（Apache-2.0）、[Graphiti](https://github.com/getzep/graphiti)（Apache-2.0）、[Kokoro](https://github.com/hexgrad/kokoro) 与 [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) 的公开资源；只用于判断是否重造／直接依赖，未安装、运行或做独立质量排名。旧兼容声明、许可和模型权重授权须分别看，MIT 代码不授权声线或权重。
 - **标准与产品文档：** [Character Card V3 规范](https://github.com/kwaroran/character-card-spec-v3/blob/f3a86af019fbd99f788f7a1155f399655b34ab35/SPEC_V3.md)（提交 `f3a86af`，2024-07-20，MIT）、[Character Card V2 规范](https://github.com/malfoyslastname/character-card-spec-v2/blob/8083fb388615ccbce768e97cbbd49d2b3214632c/spec_v2.md)（`8083fb3`，2023-06-22，仓库无明文许可）；SillyTavern 官方文档 [Character Design](https://docs.sillytavern.app/usage/core-concepts/characterdesign/)、[Characters](https://docs.sillytavern.app/usage/characters/) 与 [World Info](https://docs.sillytavern.app/usage/core-concepts/worldinfo/)。这些文档能证明字段角色、注入方式与分层做法，不能证明效果或当前工作台兼容全部语义，也不把文档代码复制进插件。
@@ -259,3 +260,4 @@ v2.15.1 按用户截图反馈将此入口换挂到 `plugins.bundle.settings`，�
 | 2026-12-27 | v2.14.0（地图 v20） | 按用户选择的切法拆出 3 个 Cordis 组件：核心人设、AI 辅助（含试演）、语音；插件详情页与插件清单实测显示 3 个组件并可分别启停。Host 路由注册抽到 lib/web-routes.js；朗读改由语音组件通过只读 personaWorkbench v1 的新增 getSessionVoice 读取当前选择；核心、AI、语音分别可独立 apply，三套自动测试与 validate 通过 | 属于兼容的结构/能力变化，界面与保存数据不变；停用 AI 或语音后的客户端错误路径未逐项实机验收；桥接仍为 v1，旧方法不变。 |
 | 2026-12-27 | v2.15.0（地图 v21） | 按用户选择保持 3 个 Cordis 组件，并在插件详情增加只读工作台快捷入口；使用 DSH `plugins.detail.section`，仅在 bundle subject 且核心行运行时显示；三套自动测试、validate 与真实插件页验收通过，中英文与已保存 9 个人设、3 个组件不变 | 不新增设置页、配置、路由、存储或组件；入口仅切换到现有工作台。行详情隐藏由组件测试覆盖，真实界面未另造可点击的行详情路径；插件详情设置分区仍不适用于当前插件。 |
 | 2026-12-27 | v2.15.1（地图 v22） | 根据用户截图反馈，将只读工作台快捷入口从 `plugins.detail.section` 改挂到 `plugins.bundle.settings`，位于 bundle 配置之后、组件行之前；只读摘要、按钮和核心行条件不变，三套自动测试与真实页面复验通过 | 纯位置修复，不新增设置页、配置、路由、存储或组件；三个 Cordis 组件和用户数据不变。 |
+| 2026-12-30 | v2.15.2（地图 v23） | 针对 DSH 0.4.0-rc.2 核对升级索引、实际 Host／Client 接口和内置朗读标记，将引擎下界提高到 rc.2 并同步中英文说明；三套自动测试、`plugin-runtime` 与真实页面预检通过，三个组件和现有数据保持不变 | 兼容性维护，不改变功能、界面、存储、路由或桥接；未触发实际 AI、远程语音合成与完整朗读播放，仍保留内置标记不是公共 API 的限制。 |
